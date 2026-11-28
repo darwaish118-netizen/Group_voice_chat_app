@@ -9617,8 +9617,8 @@ child: Column(
         // Locked: a compact golden glass bubble with a lock, rendered in Flutter.
         if (blockedSeatNumbers.contains(index + 1)) {
           return Container(
-            width: 24,
-            height: 24,
+            width: 48,
+            height: 48,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: const RadialGradient(
@@ -9639,22 +9639,22 @@ child: Column(
             child: const Icon(
               Icons.lock_rounded,
               color: Color(0xFF4A2A00),
-              size: 14,
+              size: 24,
             ),
           );
         }
 
-        // Empty: show the uploaded royal chair PNG (180px source, displayed at 24px).
+        // Empty: display the royal chair at the same 48px diameter as an occupied user's DP.
         return Image.asset(
           'assets/room_screen_royal_chair.png',
-          width: 24,
-          height: 24,
+          width: 48,
+          height: 48,
           fit: BoxFit.contain,
           filterQuality: FilterQuality.high,
           errorBuilder: (_, __, ___) => const Icon(
             Icons.event_seat_rounded,
             color: Color(0xFFFFD36A),
-            size: 24,
+            size: 42,
           ),
         );
       },
