@@ -8386,6 +8386,7 @@ class _VoiceRoomScreenState
   Timer? _presenceHeartbeat;
   Timer? _reactionPoll;
   Timer? _giftPoll;
+  Timer? _seatPoll;
   Timer? _giftOverlayTimer;
   bool _presenceStarted = false;
   bool _giftEventsInitialized = false;
@@ -8449,6 +8450,7 @@ class _VoiceRoomScreenState
     _presenceHeartbeat?.cancel();
     _reactionPoll?.cancel();
     _giftPoll?.cancel();
+    _seatPoll?.cancel();
     _giftOverlayTimer?.cancel();
     _giftAudioPlayer.stop();
     for (final timer in _reactionTimers.values) { timer.cancel(); }
@@ -8463,6 +8465,7 @@ class _VoiceRoomScreenState
     _presenceHeartbeat?.cancel();
     _reactionPoll?.cancel();
     _giftPoll?.cancel();
+    _seatPoll?.cancel();
     _giftOverlayTimer?.cancel();
     _giftAudioPlayer.dispose();
     if (_presenceStarted) { api.endRoomPresence(widget.token, widget.roomId).catchError((e) { debugPrint('Room presence cleanup failed: $e'); return <String, dynamic>{}; }); }
@@ -8753,6 +8756,7 @@ Future<void> loadRoomMembers() async {
   _reactionPoll = Timer.periodic(const Duration(seconds: 2), (_) => _pollRoomReactions());
   _pollRoomGiftEvents();
   _giftPoll = Timer.periodic(const Duration(seconds: 2), (_) => _pollRoomGiftEvents());
+  _seatPoll = Timer.periodic(const Duration(seconds: 2), (_) => loadRoomMembers());
 }
 
   Future<void> _pollRoomGiftEvents() async {
@@ -9574,30 +9578,85 @@ child: Column(
     Builder(
       builder: (context) {
         final member = seatMembers[index + 1];
-        if (blockedSeatNumbers.contains(index + 1)) {
-          return const Icon(Icons.lock_rounded, color: Color(0xFFFFD36A), size: 40);
+        // Occupied: show only the member avatar (no chair artwork or golden bubble).
+        if (member != null) {
+          final avatarUrl = member['avatar_url']?.toString() ?? '';
+          final memberId = member['id']?.toString() ?? '';
+          return Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: [
+              CircleAvatar(
+                radius: 24,
+                backgroundColor: Colors.deepPurple.shade300,
+                backgroundImage: avatarUrl.isNotEmpty ? NetworkImage(avatarUrl) : null,
+                child: avatarUrl.isEmpty
+                    ? const Icon(Icons.person, color: Colors.white, size: 32)
+                    : null,
+              ),
+              if (memberId.isNotEmpty && _activeReactions[memberId] != null)
+                Positioned(
+                  top: -34,
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(begin: .5, end: 1),
+                    duration: const Duration(milliseconds: 350),
+                    builder: (_, scale, child) => Transform.scale(scale: scale, child: child),
+                    child: Text(
+                      _activeReactions[memberId]!,
+                      style: const TextStyle(
+                        fontSize: 30,
+                        shadows: [Shadow(color: Colors.black54, blurRadius: 8)],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
         }
-        final avatarUrl = member?['avatar_url']?.toString() ?? '';
-        final displayName =
-            member?['display_name']?.toString().trim();
-        final username = member?['username']?.toString().trim();
 
-        final name = (displayName != null && displayName.isNotEmpty)
-            ? displayName
-            : (username != null && username.isNotEmpty)
-                ? username
-                : speaker;
+        // Locked: a compact golden glass bubble with a lock, rendered in Flutter.
+        if (blockedSeatNumbers.contains(index + 1)) {
+          return Container(
+            width: 24,
+            height: 24,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const RadialGradient(
+                colors: [
+                  Color(0xFFFFF3B0),
+                  Color(0xFFFFC83D),
+                  Color(0xFF9A5700),
+                ],
+                stops: [0.0, 0.62, 1.0],
+              ),
+              border: Border.all(color: const Color(0xFFFFF1A6), width: 1.4),
+              boxShadow: const [
+                BoxShadow(color: Color(0xFFFFC83D), blurRadius: 9, spreadRadius: 1),
+                BoxShadow(color: Color(0xAAFFFFFF), blurRadius: 3),
+              ],
+            ),
+            alignment: Alignment.center,
+            child: const Icon(
+              Icons.lock_rounded,
+              color: Color(0xFF4A2A00),
+              size: 14,
+            ),
+          );
+        }
 
-        final memberId = member?['id']?.toString() ?? '';
-        return Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
-          CircleAvatar(radius: 24, backgroundColor: Colors.deepPurple.shade300,
-            backgroundImage: avatarUrl.isNotEmpty ? NetworkImage(avatarUrl) : null,
-            child: avatarUrl.isEmpty ? const Icon(Icons.person, color: Colors.white, size: 32) : null),
-          if (memberId.isNotEmpty && _activeReactions[memberId] != null)
-            Positioned(top: -34, child: TweenAnimationBuilder<double>(tween: Tween(begin: .5, end: 1), duration: const Duration(milliseconds: 350),
-              builder: (_, scale, child) => Transform.scale(scale: scale, child: child),
-              child: Text(_activeReactions[memberId]!, style: const TextStyle(fontSize: 30, shadows: [Shadow(color: Colors.black54, blurRadius: 8)])))),
-        ]);
+        // Empty: show the uploaded royal chair PNG (180px source, displayed at 24px).
+        return Image.asset(
+          'assets/room_screen_royal_chair.png',
+          width: 24,
+          height: 24,
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.high,
+          errorBuilder: (_, __, ___) => const Icon(
+            Icons.event_seat_rounded,
+            color: Color(0xFFFFD36A),
+            size: 24,
+          ),
+        );
       },
     ),
     const SizedBox(height: 0),
