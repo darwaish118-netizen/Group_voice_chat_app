@@ -1601,6 +1601,33 @@ ORDER BY total_coins DESC, rooms.created_at DESC
   }
 });
 
+// Current-day room gift coins, using Saudi Arabia's calendar day.
+app.get("/api/rooms/:roomId/daily-coins", authMiddleware, async (req, res) => {
+  if (!pool) return res.status(503).json({ message: "Database is not configured" });
+  try {
+    const result = await pool.query(`
+      SELECT
+        COALESCE(SUM(coin_amount), 0)::BIGINT AS total_coins,
+        (NOW() AT TIME ZONE 'Asia/Riyadh')::DATE::TEXT AS saudi_date,
+        'Asia/Riyadh' AS timezone
+      FROM gift_transactions
+      WHERE room_id = $1
+        AND status = 'success'
+        AND (created_at AT TIME ZONE 'Asia/Riyadh')::DATE =
+            (NOW() AT TIME ZONE 'Asia/Riyadh')::DATE
+    `, [req.params.roomId]);
+    res.json({
+      room_id: req.params.roomId,
+      total_coins: result.rows[0].total_coins,
+      saudi_date: result.rows[0].saudi_date,
+      timezone: result.rows[0].timezone,
+    });
+  } catch (error) {
+    console.error("Room daily coin total failed:", error);
+    res.status(500).json({ message: "Could not load today's room coin total" });
+  }
+});
+
 app.post("/api/rooms", authMiddleware, async (req, res) => {
   if (!pool) {
     return res.status(500).json({
@@ -2136,8 +2163,16 @@ app.post("/api/gifts/send", authMiddleware, async (req, res) => {
       [req.user.id, -totalDebit, debit.rows[0].coins, `gift:${idempotencyKey}`,
        JSON.stringify({ gift_id: giftId, gift_name: giftResult.rows[0].name, receiver_ids: receiverIds, room_id: roomId, quantity, recipient_count: receiverIds.length })]
     );
+    const dailyRoomCoins = await client.query(`
+      SELECT COALESCE(SUM(coin_amount), 0)::BIGINT AS total_coins
+      FROM gift_transactions
+      WHERE room_id = $1
+        AND status = 'success'
+        AND (created_at AT TIME ZONE 'Asia/Riyadh')::DATE =
+            (NOW() AT TIME ZONE 'Asia/Riyadh')::DATE
+    `, [roomId]);
     await client.query("COMMIT");
-    res.status(201).json({ transactions, balance: debit.rows[0].coins, quantity, recipient_count: receiverIds.length, total_debit: totalDebit, animation_mode: quantity === 1 ? "individual" : "combined", target_counting_percentage: Number(giftResult.rows[0].target_counting_percentage), target_counted_coins_total: Math.floor(perRecipient * receiverIds.length * Number(giftResult.rows[0].target_counting_percentage) / 100), host_diamond_percentage: Number(giftResult.rows[0].host_diamond_percentage) });
+    res.status(201).json({ transactions, balance: debit.rows[0].coins, quantity, recipient_count: receiverIds.length, total_debit: totalDebit, room_total_coins: dailyRoomCoins.rows[0].total_coins, animation_mode: quantity === 1 ? "individual" : "combined", target_counting_percentage: Number(giftResult.rows[0].target_counting_percentage), target_counted_coins_total: Math.floor(perRecipient * receiverIds.length * Number(giftResult.rows[0].target_counting_percentage) / 100), host_diamond_percentage: Number(giftResult.rows[0].host_diamond_percentage) });
   } catch (error) {
     await client.query("ROLLBACK");
     if (error.code === "23505") return res.status(409).json({ message: "Duplicate gift request" });
