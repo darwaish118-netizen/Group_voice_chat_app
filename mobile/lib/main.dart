@@ -12513,31 +12513,19 @@ class _GlobalRoomRankingScreenState extends State<GlobalRoomRankingScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final height = width * 942 / 1670;
+        final height = width * 941 / 1671;
 
         Widget avatar(int rank, Map<String, dynamic> room) {
           // Keep the existing Room podium DP positions and apply only the
           // requested per-frame fine adjustments across Daily, Weekly, Monthly.
-          final baseLeftFactor = rank == 1 ? .389 : rank == 2 ? .087 : .759;
-          final baseTopFactor = rank == 1 ? .174 : rank == 2 ? .300 : .300;
-          final baseSizeFactor = rank == 1 ? .215 : .142;
+          final baseLeftFactor = rank == 1 ? .377 : rank == 2 ? .063 : .748;
+          final baseTopFactor = rank == 1 ? .228 : rank == 2 ? .300 : .300;
+          final baseSizeFactor = rank == 1 ? .234 : .180;
 
-          // Preserve the current DP adjustments, then apply this request:
-          // Rank 1: reduce its current overall size by a further 1%.
-          // Ranks 2 and 3: shift their current positions 1% to the left.
-          final previousLeftFactor = baseLeftFactor +
-              (rank == 2 ? .01 : rank == 3 ? .015 : 0.0);
-          final leftFactor = previousLeftFactor -
-              (rank == 2 || rank == 3 ? .01 : 0.0);
-          final topFactor = baseTopFactor +
-              (rank == 1 ? .025 : .004);
-          final previousSizeFactor = baseSizeFactor * 1.01;
-          final currentSizeFactor = rank == 1
-              ? previousSizeFactor * .99
-              : previousSizeFactor;
-          final sizeFactor = rank == 1
-              ? currentSizeFactor * .9702
-              : currentSizeFactor * 1.0303265;
+          // Match the circular openings in the new room trophy ranking artwork.
+          final leftFactor = baseLeftFactor;
+          final topFactor = baseTopFactor;
+          final sizeFactor = baseSizeFactor;
           final size = width * sizeFactor;
           return Positioned(
             left: width * leftFactor,
@@ -12568,14 +12556,14 @@ class _GlobalRoomRankingScreenState extends State<GlobalRoomRankingScreen> {
         }
 
         Widget nameBar(int rank, Map<String, dynamic> room) {
-          final left = rank == 1 ? .335 : rank == 2 ? .025 : .715;
-          final barWidth = rank == 1 ? .330 : .260;
+          final left = rank == 1 ? .353 : rank == 2 ? .039 : .724;
+          final barWidth = rank == 1 ? .285 : .234;
           return Positioned(
             left: width * left,
             // Align the name text to the visual center of the frame's name bar.
-            top: height * .657,
+            top: height * .665,
             width: width * barWidth,
-            height: height * .105,
+            height: height * .080,
             child: SizedBox.expand(
               child: Align(
                 alignment: Alignment.center,
@@ -12594,11 +12582,11 @@ class _GlobalRoomRankingScreenState extends State<GlobalRoomRankingScreen> {
 
         Widget coinValue(int rank, Map<String, dynamic> room) {
           // Center the coin amount horizontally and vertically in the coin bar.
-          final left = rank == 1 ? .350 : rank == 2 ? .050 : .740;
-          final valueWidth = rank == 1 ? .300 : .230;
+          final left = rank == 1 ? .353 : rank == 2 ? .045 : .728;
+          final valueWidth = rank == 1 ? .285 : .225;
           return Positioned(
             left: width * left,
-            top: height * (rank == 1 ? .775 : .745),
+            top: height * (rank == 1 ? .765 : .780),
             width: width * valueWidth,
             height: height * .085,
             child: SizedBox.expand(
@@ -12633,7 +12621,7 @@ class _GlobalRoomRankingScreenState extends State<GlobalRoomRankingScreen> {
                 avatar(i + 1, top[i]),
               Positioned.fill(
                 child: Image.asset(
-                  'assets/ranking/room/room_ranking_frames.png',
+                  'assets/room_trophy_wealth_ranking.png',
                   fit: BoxFit.fill,
                   errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                 ),
