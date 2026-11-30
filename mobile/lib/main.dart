@@ -12524,7 +12524,7 @@ class _GlobalRoomRankingScreenState extends State<GlobalRoomRankingScreen> {
 
           // Match the circular openings in the new room trophy ranking artwork.
           final leftFactor = baseLeftFactor;
-          final topFactor = baseTopFactor + (rank == 1 ? 0.0 : .02);
+          final topFactor = baseTopFactor + (rank == 1 ? 0.0 : .06);
           final sizeFactor = baseSizeFactor;
           final size = width * sizeFactor;
           return Positioned(
@@ -12561,7 +12561,7 @@ class _GlobalRoomRankingScreenState extends State<GlobalRoomRankingScreen> {
           return Positioned(
             left: width * left,
             // Align the name text to the visual center of the frame's name bar.
-            top: height * .685,
+            top: height * (rank == 1 ? .685 : .725),
             width: width * barWidth,
             height: height * .080,
             child: SizedBox.expand(
@@ -12586,7 +12586,7 @@ class _GlobalRoomRankingScreenState extends State<GlobalRoomRankingScreen> {
           final valueWidth = rank == 1 ? .285 : .225;
           return Positioned(
             left: width * left,
-            top: height * (rank == 1 ? .775 : .790),
+            top: height * (rank == 1 ? .795 : .810),
             width: width * valueWidth,
             height: height * .085,
             child: SizedBox.expand(
@@ -12621,7 +12621,7 @@ class _GlobalRoomRankingScreenState extends State<GlobalRoomRankingScreen> {
                 avatar(i + 1, top[i]),
               Positioned.fill(
                 child: Image.asset(
-                  'assets/ranking/wealth/frames/wealth_ranking_frames.png',
+                  'assets/room_trophy_wealth_ranking.png',
                   fit: BoxFit.fill,
                   errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                 ),
@@ -13094,102 +13094,6 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
     );
   }
 
-  Widget _roomTrophyPodium(List<Map<String, dynamic>> topThree) {
-    const imageWidth = 1671.0;
-    const imageHeight = 941.0;
-    final users = <int, Map<String, dynamic>>{
-      1: topThree.isNotEmpty ? topThree[0] : <String, dynamic>{},
-      2: topThree.length > 1 ? topThree[1] : <String, dynamic>{},
-      3: topThree.length > 2 ? topThree[2] : <String, dynamic>{},
-    };
-
-    return LayoutBuilder(builder: (context, constraints) {
-      final width = constraints.maxWidth;
-      final height = width * imageHeight / imageWidth;
-
-      Widget avatarFor(int rank) {
-        final user = users[rank]!;
-        final diameter = width * (rank == 1 ? .225 : .175);
-        final centerX = width * (rank == 1 ? .497 : rank == 2 ? .153 : .833);
-        final centerY = height * (rank == 1 ? .365 : .414);
-        final url = _avatar(user);
-        return Positioned(
-          left: centerX - diameter / 2,
-          top: centerY - diameter / 2,
-          width: diameter,
-          height: diameter,
-          child: GestureDetector(
-            onTap: user.isEmpty ? null : () => _openProfile(user),
-            child: ClipOval(
-              child: url.isNotEmpty
-                  ? Image.network(url, fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
-                        color: const Color(0xFF351018),
-                        alignment: Alignment.center,
-                        child: const Icon(Icons.person, color: Colors.white)))
-                  : Container(
-                      color: const Color(0xFF351018),
-                      alignment: Alignment.center,
-                      child: const Icon(Icons.person, color: Colors.white)),
-            ),
-          ),
-        );
-      }
-
-      Widget nameFor(int rank) {
-        final user = users[rank]!;
-        final left = rank == 1 ? .355 : rank == 2 ? .040 : .725;
-        final barWidth = rank == 1 ? .285 : .235;
-        return Positioned(
-          left: width * left,
-          top: height * .690,
-          width: width * barWidth,
-          height: height * .075,
-          child: Center(child: Text(
-            user.isEmpty ? '' : _name(user),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Color(0xFFFFD45E), fontWeight: FontWeight.w900, fontSize: 12),
-          )),
-        );
-      }
-
-      Widget coinsFor(int rank) {
-        final user = users[rank]!;
-        final left = rank == 1 ? .355 : rank == 2 ? .045 : .730;
-        final barWidth = rank == 1 ? .285 : .225;
-        return Positioned(
-          left: width * left,
-          top: height * .790,
-          width: width * barWidth,
-          height: height * .080,
-          child: Center(child: Text(
-            user.isEmpty ? '' : _coins(user).toString(),
-            maxLines: 1,
-            style: const TextStyle(color: Color(0xFFFFE08A), fontWeight: FontWeight.w900, fontSize: 12),
-          )),
-        );
-      }
-
-      return SizedBox(
-        width: width,
-        height: height,
-        child: Stack(children: [
-          for (var rank = 1; rank <= 3; rank++)
-            if (users[rank]!.isNotEmpty) avatarFor(rank),
-          Positioned.fill(child: Image.asset(
-            'assets/room_trophy_wealth_ranking.png',
-            fit: BoxFit.fill,
-            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-          )),
-          for (var rank = 1; rank <= 3; rank++)
-            if (users[rank]!.isNotEmpty) ...[nameFor(rank), coinsFor(rank)],
-        ]),
-      );
-    });
-  }
-
   Widget _rankingRow(int index, Map<String, dynamic> user) {
     final rank = index + 4;
     return Container(
@@ -13289,8 +13193,14 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
                               padding: const EdgeInsets.fromLTRB(13, 12, 13, 22),
                               children: [
                                 if (topThree.isNotEmpty) ...[
-                                  _roomTrophyPodium(topThree),
-                                  const SizedBox(height: 12),
+                                  Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                                    if (topThree.length > 1) _podiumCard(1, topThree[1]),
+                                    const SizedBox(width: 7),
+                                    _podiumCard(0, topThree[0]),
+                                    const SizedBox(width: 7),
+                                    if (topThree.length > 2) _podiumCard(2, topThree[2]),
+                                  ]),
+                                  const SizedBox(height: 20),
                                 ],
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
