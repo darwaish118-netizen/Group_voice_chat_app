@@ -12891,6 +12891,9 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
   bool _loading = true;
   String? _error;
   List<Map<String, dynamic>> _ranking = [];
+  DateTime? _periodEnd;
+  Timer? _countdownTimer;
+  Duration _remaining = Duration.zero;
 
   static const Color _gold = Color(0xFFFFD76A);
   static const Color _deep = Color(0xFF190B23);
@@ -12899,6 +12902,46 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
   void initState() {
     super.initState();
     _loadRanking();
+    _countdownTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _updateRoomCountdown(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _countdownTimer?.cancel();
+    super.dispose();
+  }
+
+  DateTime _fallbackPeriodEnd() {
+    final now = DateTime.now();
+    if (_period == 'daily') {
+      return DateTime(now.year, now.month, now.day + 1);
+    }
+    if (_period == 'weekly') {
+      final daysUntilMonday = 8 - now.weekday;
+      return DateTime(now.year, now.month, now.day + daysUntilMonday);
+    }
+    return DateTime(now.year, now.month + 1, 1);
+  }
+
+  void _updateRoomCountdown() {
+    if (!mounted) return;
+    final end = _periodEnd ?? _fallbackPeriodEnd();
+    final difference = end.difference(DateTime.now());
+    final next = difference.isNegative ? Duration.zero : difference;
+    if (next.inSeconds != _remaining.inSeconds) {
+      setState(() => _remaining = next);
+    }
+  }
+
+  String _roomCountdownText() {
+    final days = _remaining.inDays;
+    final hours = _remaining.inHours.remainder(24).toString().padLeft(2, '0');
+    final minutes = _remaining.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final seconds = _remaining.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return days > 0 ? '${days}d  $hours:$minutes:$seconds' : '$hours:$minutes:$seconds';
   }
 
   Future<void> _loadRanking() async {
@@ -12911,6 +12954,8 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
         widget.token, widget.roomId, _category, _period,
       );
       final raw = result['ranking'] ?? result['users'] ?? result['items'] ?? [];
+      final endRaw = result['period_end']?.toString();
+      final parsedEnd = endRaw == null ? null : DateTime.tryParse(endRaw)?.toLocal();
       final list = raw is List
           ? raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
           : <Map<String, dynamic>>[];
@@ -12918,8 +12963,10 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
       if (!mounted) return;
       setState(() {
         _ranking = list.take(30).toList();
+        _periodEnd = parsedEnd ?? _fallbackPeriodEnd();
         _loading = false;
       });
+      _updateRoomCountdown();
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -12988,7 +13035,7 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
                 ? const LinearGradient(colors: [Color(0xFFFFB52E), Color(0xFFE66B19)])
                 : null,
             color: selected ? null : const Color(0xFF38233E),
-            borderRadius: BorderRadius.circular(13),
+            borderRadius: BorderRadius.circular(50),
             border: Border.all(color: selected ? const Color(0xFFFFE4A0) : Colors.white24),
             boxShadow: selected
                 ? [BoxShadow(color: const Color(0xFFFFA52B).withOpacity(.3), blurRadius: 12)]
@@ -13018,7 +13065,7 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
             gradient: selected
                 ? const LinearGradient(colors: [Color(0xFF9D3C86), Color(0xFF4A286D)])
                 : const LinearGradient(colors: [Color(0xFF30203A), Color(0xFF211629)]),
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(50),
             border: Border.all(color: selected ? _gold : Colors.white12, width: selected ? 1.4 : 1),
           ),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -13062,12 +13109,40 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
         final height = width * 941 / 1671;
         Widget profile(int index, double left, double top, double size) {
           if (index >= users.length) return const SizedBox.shrink();
+          final user = users[index];
+          final isPlaceholder = user['is_placeholder'] == true;
           return Positioned(
             left: width * left - size / 2,
             top: height * top - size / 2,
             width: size,
             height: size,
-            child: _avatarTap(users[index], radius: size / 2),
+            child: isPlaceholder
+                ? Container(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: const Color(0xFFFFE9A8), width: 2),
+                      boxShadow: const [
+                        BoxShadow(color: Color(0x88FFD76A), blurRadius: 7, spreadRadius: 1),
+                      ],
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: ClipOval(
+                      child: Image.asset(
+                        'assets/ChatGPT Image Oct 8, 2026, 11_35_07 PM.png',
+                        width: size,
+                        height: size,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) => const ColoredBox(
+                          color: Color(0xFF24122C),
+                          child: Center(
+                            child: Text('MINDO',
+                              style: TextStyle(color: Color(0xFFFFD76A), fontWeight: FontWeight.w900, fontSize: 10)),
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                : _avatarTap(user, radius: size / 2),
           );
         }
 
@@ -13084,7 +13159,9 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  coins ? _coins(user).toString() : _name(user),
+                  user['is_placeholder'] == true
+                      ? (coins ? '0' : '*******')
+                      : (coins ? _coins(user).toString() : _name(user)),
                   maxLines: 1,
                   textAlign: TextAlign.center,
                   style: TextStyle(
@@ -13162,6 +13239,12 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
   @override
   Widget build(BuildContext context) {
     final topThree = _ranking.take(3).toList();
+    final displayTopThree = List<Map<String, dynamic>>.generate(
+      3,
+      (index) => index < topThree.length
+          ? topThree[index]
+          : <String, dynamic>{'is_placeholder': true, 'total_coins': 0},
+    );
     final rest = _ranking.length > 3 ? _ranking.skip(3).toList() : <Map<String, dynamic>>[];
     return Scaffold(
       backgroundColor: _deep,
@@ -13181,17 +13264,21 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
         ),
         child: Column(children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 9, 14, 5),
-            child: Text(widget.roomName.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Color(0xFFFFD98A), fontWeight: FontWeight.w900, letterSpacing: 1.4)),
-          ),
-          Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            child: Row(children: [
-              _categoryButton('WEALTH', 'wealth', Icons.workspace_premium_rounded),
-              const SizedBox(width: 10),
-              _categoryButton('CHARM', 'charm', Icons.diamond_rounded),
-            ]),
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: const Color(0xAA25132E),
+                borderRadius: BorderRadius.circular(50),
+                border: Border.all(color: _gold, width: 1.4),
+                boxShadow: [BoxShadow(color: _gold.withOpacity(.16), blurRadius: 10)],
+              ),
+              child: Row(children: [
+                _categoryButton('WEALTH', 'wealth', Icons.workspace_premium_rounded),
+                const SizedBox(width: 4),
+                _categoryButton('CHARM', 'charm', Icons.diamond_rounded),
+              ]),
+            ),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
@@ -13202,6 +13289,21 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
               const SizedBox(width: 8),
               _periodButton('MONTHLY', 'monthly'),
             ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 1, bottom: 7),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xE6210F06),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: _gold, width: 1.2),
+              ),
+              child: Text(
+                '◷  ENDS IN  ${_roomCountdownText()}',
+                style: const TextStyle(color: Color(0xFFFFE7A0), fontWeight: FontWeight.w900, fontSize: 11),
+              ),
+            ),
           ),
           Expanded(
             child: _loading
@@ -13221,18 +13323,18 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
                           OutlinedButton.icon(onPressed: _loadRanking, icon: const Icon(Icons.refresh), label: const Text('Retry')),
                         ]),
                       ))
-                    : _ranking.isEmpty
-                        ? const Center(child: Text('No gift activity in this room for this period yet.',
-                            style: TextStyle(color: Colors.white70), textAlign: TextAlign.center))
-                        : RefreshIndicator(
+                    : RefreshIndicator(
                             onRefresh: _loadRanking,
                             child: ListView(
                               padding: const EdgeInsets.fromLTRB(13, 12, 13, 22),
                               children: [
-                                if (topThree.isNotEmpty) ...[
-                                  _roomTrophyPodium(topThree),
-                                  const SizedBox(height: 20),
+                                _roomTrophyPodium(displayTopThree),
+                                if (_ranking.isEmpty) ...[
+                                  const SizedBox(height: 14),
+                                  const Center(child: Text('No gift activity in this room for this period yet.',
+                                    style: TextStyle(color: Colors.white70), textAlign: TextAlign.center)),
                                 ],
+                                const SizedBox(height: 20),
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
                                   decoration: BoxDecoration(
