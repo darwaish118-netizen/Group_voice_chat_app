@@ -12524,7 +12524,7 @@ class _GlobalRoomRankingScreenState extends State<GlobalRoomRankingScreen> {
 
           // Match the circular openings in the new room trophy ranking artwork.
           final leftFactor = baseLeftFactor;
-          final topFactor = baseTopFactor + (rank == 1 ? 0.0 : .04);
+          final topFactor = baseTopFactor + (rank == 1 ? 0.0 : .02);
           final sizeFactor = baseSizeFactor;
           final size = width * sizeFactor;
           return Positioned(
@@ -12561,7 +12561,7 @@ class _GlobalRoomRankingScreenState extends State<GlobalRoomRankingScreen> {
           return Positioned(
             left: width * left,
             // Align the name text to the visual center of the frame's name bar.
-            top: height * (rank == 1 ? .685 : .705),
+            top: height * .685,
             width: width * barWidth,
             height: height * .080,
             child: SizedBox.expand(
@@ -12586,7 +12586,7 @@ class _GlobalRoomRankingScreenState extends State<GlobalRoomRankingScreen> {
           final valueWidth = rank == 1 ? .285 : .225;
           return Positioned(
             left: width * left,
-            top: height * (rank == 1 ? .785 : .800),
+            top: height * (rank == 1 ? .775 : .790),
             width: width * valueWidth,
             height: height * .085,
             child: SizedBox.expand(
