@@ -13053,44 +13053,79 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
     );
   }
 
-  Widget _podiumCard(int index, Map<String, dynamic> user) {
-    final isFirst = index == 0;
-    final colors = index == 0
-        ? [const Color(0xFFEF3D9B), const Color(0xFF9A267E)]
-        : index == 1
-            ? [const Color(0xFF9C56D9), const Color(0xFF54318C)]
-            : [const Color(0xFF19B9CF), const Color(0xFF176C9B)];
-    final height = isFirst ? 205.0 : 174.0;
-    return Expanded(
-      child: Padding(
-        padding: EdgeInsets.only(top: isFirst ? 0 : 30),
-        child: Container(
-          height: height,
-          padding: const EdgeInsets.fromLTRB(7, 10, 7, 9),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors),
-            borderRadius: BorderRadius.circular(19),
-            border: Border.all(color: _gold.withOpacity(.9), width: isFirst ? 1.8 : 1),
-            boxShadow: [BoxShadow(color: colors.first.withOpacity(.32), blurRadius: 16, offset: const Offset(0, 6))],
-          ),
-          child: Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Icon(isFirst ? Icons.workspace_premium_rounded : Icons.military_tech_rounded,
-              color: const Color(0xFFFFE28A), size: isFirst ? 29 : 23),
-            _avatarTap(user, radius: isFirst ? 34 : 28),
-            Text(_name(user), maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900)),
-            Text('ID ${_uid(user)}', maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white70, fontSize: 9)),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
-              decoration: BoxDecoration(color: const Color(0xFF4A251C).withOpacity(.8),
-                borderRadius: BorderRadius.circular(20), border: Border.all(color: _gold.withOpacity(.7))),
-              child: Text(_coins(user).toString(),
-                style: const TextStyle(color: Color(0xFFFFE49B), fontSize: 11, fontWeight: FontWeight.w900)),
+  Widget _roomTrophyPodium(List<Map<String, dynamic>> users) {
+    if (users.isEmpty) return const SizedBox.shrink();
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final height = width * 941 / 1671;
+        Widget profile(int index, double left, double top, double size) {
+          if (index >= users.length) return const SizedBox.shrink();
+          return Positioned(
+            left: width * left - size / 2,
+            top: height * top - size / 2,
+            width: size,
+            height: size,
+            child: _avatarTap(users[index], radius: size / 2),
+          );
+        }
+
+        Widget label(int index, double left, double top, double boxWidth,
+            {required bool coins}) {
+          if (index >= users.length) return const SizedBox.shrink();
+          final user = users[index];
+          return Positioned(
+            left: width * left,
+            top: height * top,
+            width: width * boxWidth,
+            height: height * (coins ? .105 : .105),
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  coins ? _coins(user).toString() : _name(user),
+                  maxLines: 1,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: coins ? const Color(0xFFFFE8A6) : Colors.white,
+                    fontSize: coins ? 13 : 12,
+                    fontWeight: FontWeight.w900,
+                    shadows: const [
+                      Shadow(color: Colors.black, blurRadius: 4),
+                    ],
+                  ),
+                ),
+              ),
             ),
-          ]),
-        ),
-      ),
+          );
+        }
+
+        return SizedBox(
+          width: width,
+          height: height,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Image.asset(
+                'assets/ranking/room_trophy_wealth/room_trophy_wealth_ranking.png',
+                fit: BoxFit.fill,
+              ),
+              // Profile positions align with the three transparent portrait windows.
+              profile(1, .151, .475, width * .205),
+              profile(0, .500, .405, width * .245),
+              profile(2, .846, .475, width * .205),
+              // Name strips and coin strips are part of the supplied frame PNG.
+              label(1, .055, .685, .195, coins: false),
+              label(0, .365, .685, .270, coins: false),
+              label(2, .755, .685, .195, coins: false),
+              label(1, .055, .790, .195, coins: true),
+              label(0, .365, .790, .270, coins: true),
+              label(2, .755, .790, .195, coins: true),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -13139,8 +13174,10 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
       ),
       body: Container(
         decoration: const BoxDecoration(
-          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
-            colors: [Color(0xFF32152D), Color(0xFF1A0C22), Color(0xFF100A19)]),
+          image: DecorationImage(
+            image: AssetImage('assets/ranking/room_trophy_wealth/room_trophy_wealth_ranking_background.png'),
+            fit: BoxFit.cover,
+          ),
         ),
         child: Column(children: [
           Padding(
@@ -13193,13 +13230,7 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
                               padding: const EdgeInsets.fromLTRB(13, 12, 13, 22),
                               children: [
                                 if (topThree.isNotEmpty) ...[
-                                  Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                                    if (topThree.length > 1) _podiumCard(1, topThree[1]),
-                                    const SizedBox(width: 7),
-                                    _podiumCard(0, topThree[0]),
-                                    const SizedBox(width: 7),
-                                    if (topThree.length > 2) _podiumCard(2, topThree[2]),
-                                  ]),
+                                  _roomTrophyPodium(topThree),
                                   const SizedBox(height: 20),
                                 ],
                                 Container(
