@@ -13029,16 +13029,16 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
         },
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 220),
-          padding: const EdgeInsets.symmetric(vertical: 11),
+          padding: const EdgeInsets.symmetric(vertical: 7),
           decoration: BoxDecoration(
             gradient: selected
                 ? const LinearGradient(colors: [Color(0xFFFFB52E), Color(0xFFE66B19)])
                 : null,
-            color: selected ? null : const Color(0xFF38233E),
+            color: selected ? null : Colors.transparent,
             borderRadius: BorderRadius.circular(50),
-            border: Border.all(color: selected ? const Color(0xFFFFE4A0) : Colors.white24),
+            border: Border.all(color: selected ? const Color(0xFFFFE4A0) : Colors.transparent),
             boxShadow: selected
-                ? [BoxShadow(color: const Color(0xFFFFA52B).withOpacity(.3), blurRadius: 12)]
+                ? [BoxShadow(color: const Color(0xFFFFA52B).withOpacity(.22), blurRadius: 7)]
                 : [],
           ),
           child: Text(label, textAlign: TextAlign.center,
@@ -13255,14 +13255,17 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
         title: const Text('ROOM RANKING', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2, fontSize: 17)),
         centerTitle: true,
       ),
-      body: Container(
-        decoration: const BoxDecoration(
-          image: DecorationImage(
-            image: AssetImage('assets/ranking/room_trophy_wealth/room_trophy_wealth_ranking_background.png'),
-            fit: BoxFit.cover,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned.fill(
+            child: Image.asset(
+              'assets/ranking/room_trophy_wealth/room_trophy_wealth_ranking_background.png',
+              fit: BoxFit.cover,
+              alignment: Alignment.topCenter,
+            ),
           ),
-        ),
-        child: Column(children: [
+          Column(children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             child: Container(
@@ -13282,13 +13285,22 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-            child: Row(children: [
-              _periodButton('DAILY', 'daily'),
-              const SizedBox(width: 8),
-              _periodButton('WEEKLY', 'weekly'),
-              const SizedBox(width: 8),
-              _periodButton('MONTHLY', 'monthly'),
-            ]),
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: const Color(0x6625132E),
+                borderRadius: BorderRadius.circular(50),
+                border: Border.all(color: _gold, width: 1.2),
+                boxShadow: [BoxShadow(color: _gold.withOpacity(.10), blurRadius: 7)],
+              ),
+              child: Row(children: [
+                _periodButton('DAILY', 'daily'),
+                const SizedBox(width: 3),
+                _periodButton('WEEKLY', 'weekly'),
+                const SizedBox(width: 3),
+                _periodButton('MONTHLY', 'monthly'),
+              ]),
+            ),
           ),
           Padding(
             padding: const EdgeInsets.only(top: 1, bottom: 7),
@@ -13329,28 +13341,14 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
                               padding: const EdgeInsets.fromLTRB(13, 12, 13, 22),
                               children: [
                                 _roomTrophyPodium(displayTopThree),
-                                if (_ranking.isEmpty) ...[
-                                  const SizedBox(height: 14),
-                                  const Center(child: Text('No gift activity in this room for this period yet.',
-                                    style: TextStyle(color: Colors.white70), textAlign: TextAlign.center)),
-                                ],
-                                const SizedBox(height: 20),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
-                                  decoration: BoxDecoration(
-                                    gradient: const LinearGradient(colors: [Color(0xFFFFD66B), Color(0xFFB9792D)]),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Text('TOP ${_ranking.length} CHAMPIONS',
-                                    style: const TextStyle(color: Color(0xFF44220C), fontWeight: FontWeight.w900, letterSpacing: 1)),
-                                ),
-                                const SizedBox(height: 11),
+                                const SizedBox(height: 10),
                                 ...rest.asMap().entries.map((entry) => _rankingRow(entry.key, entry.value)),
                               ],
                             ),
                           ),
           ),
         ]),
+        ],
       ),
     );
   }
