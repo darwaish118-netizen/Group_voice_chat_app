@@ -32,7 +32,6 @@ flutter:
   assets:
     - assets/room_screen_royal_chair.png
     - assets/mindo_room_bottom_buttons.png
-    - assets/room_trophy_wealth_ranking.png
     - assets/home_bottom_buttons_navigate.png
     - assets/home_screen_top_header.png
     - assets/ChatGPT Image Oct 8, 2026, 11_35_07 PM.png
@@ -49,8 +48,8 @@ flutter:
     - assets/ranking/charm/charm_ranking_frames.png
     - assets/ranking/room/room_ranking_frames.png
     - assets/ranking/room/room_ranking_background.png
-    - assets/ranking/room_trophy_wealth/room_trophy_wealth_ranking.png
     - assets/ranking/room_trophy_wealth/room_trophy_wealth_ranking_background.png
+    - assets/ranking/room_trophy_wealth/room_trophy_wealth_ranking.png
     - assets/ranking/agency/Agency_ranking_background.png
     - assets/ranking/agency/agency_ranking_frames.png
     - assets/mindo_coin.png
