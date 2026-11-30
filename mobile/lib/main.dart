@@ -12524,7 +12524,7 @@ class _GlobalRoomRankingScreenState extends State<GlobalRoomRankingScreen> {
 
           // Match the circular openings in the new room trophy ranking artwork.
           final leftFactor = baseLeftFactor;
-          final topFactor = baseTopFactor + (rank == 1 ? 0.0 : .01);
+          final topFactor = baseTopFactor - .013;
           final sizeFactor = baseSizeFactor;
           final size = width * sizeFactor;
           return Positioned(
@@ -12556,12 +12556,12 @@ class _GlobalRoomRankingScreenState extends State<GlobalRoomRankingScreen> {
         }
 
         Widget nameBar(int rank, Map<String, dynamic> room) {
-          final left = rank == 1 ? .353 : rank == 2 ? .039 : .724;
+          final left = rank == 1 ? .353 : rank == 2 ? .039 : .734;
           final barWidth = rank == 1 ? .285 : .234;
           return Positioned(
             left: width * left,
             // Align the name text to the visual center of the frame's name bar.
-            top: height * (rank == 1 ? .675 : .675),
+            top: height * (rank == 1 ? .675 : .665),
             width: width * barWidth,
             height: height * .080,
             child: SizedBox.expand(
@@ -12582,11 +12582,11 @@ class _GlobalRoomRankingScreenState extends State<GlobalRoomRankingScreen> {
 
         Widget coinValue(int rank, Map<String, dynamic> room) {
           // Center the coin amount horizontally and vertically in the coin bar.
-          final left = rank == 1 ? .353 : rank == 2 ? .045 : .728;
+          final left = rank == 1 ? .353 : rank == 2 ? .045 : .738;
           final valueWidth = rank == 1 ? .285 : .225;
           return Positioned(
             left: width * left,
-            top: height * (rank == 1 ? .775 : .760),
+            top: height * (rank == 1 ? .775 : .750),
             width: width * valueWidth,
             height: height * .085,
             child: SizedBox.expand(
