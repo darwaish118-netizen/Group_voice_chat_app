@@ -12621,7 +12621,7 @@ class _GlobalRoomRankingScreenState extends State<GlobalRoomRankingScreen> {
                 avatar(i + 1, top[i]),
               Positioned.fill(
                 child: Image.asset(
-                  'assets/room_trophy_wealth_ranking.png',
+                  'assets/ranking/room/room_ranking_frames.png',
                   fit: BoxFit.fill,
                   errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                 ),
