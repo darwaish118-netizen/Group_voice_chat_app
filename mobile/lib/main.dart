@@ -11553,11 +11553,11 @@ class _GlobalWealthRankingScreenState extends State<GlobalWealthRankingScreen> {
 
               // User names inside the three name plates.
               nameFor(2, .045, .740, .245, .065),
-              // Move Frame 1 name upward by 1%.
+              // Move Frame 1 name downward by 1%.
               nameFor(1, .355, .675, .290, .075),
               nameFor(3, .710, .740, .245, .065),
 
-              // Move all three coin totals upward by 1%.
+              // Move Frame 1 coin total downward by 1%.
               coinsFor(2, .055, .800, .230, .060),
               coinsFor(1, .370, .795, .260, .065),
               coinsFor(3, .720, .800, .230, .060),
@@ -11761,14 +11761,14 @@ class _GlobalWealthRankingScreenState extends State<GlobalWealthRankingScreen> {
 
   Widget _rankingSegmentShell({required Widget child}) {
     return Container(
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        // Match the translucent shell used by the Room Trophy ranking tabs.
-        color: const Color(0x5525132E),
+        color: const Color(0xCC260B35),
         borderRadius: BorderRadius.circular(50),
-        border: Border.all(color: _royalGold, width: 1.4),
-        boxShadow: [
-          BoxShadow(color: _royalGold.withOpacity(.16), blurRadius: 10),
+        border: Border.all(color: const Color(0xFFFFC84A), width: 1.2),
+        boxShadow: const [
+          BoxShadow(color: Color(0x665E19A8), blurRadius: 13, spreadRadius: 1),
+          BoxShadow(color: Color(0x44FFB52E), blurRadius: 7),
         ],
       ),
       child: child,
@@ -13222,23 +13222,20 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
             fit: StackFit.expand,
             children: [
               // Paint profile photos first so the decorative frame PNG stays in front.
-              // Top 2 and Top 3 profile photos are 2% smaller.
-              profile(1, .151, .475, width * .205 * .98),
+              profile(1, .151, .475, width * .205),
               profile(0, .500, .415, width * .245),
-              profile(2, .846, .475, width * .205 * .98),
+              profile(2, .846, .475, width * .205),
               Image.asset(
                 'assets/ranking/room_trophy_wealth/room_trophy_wealth_ranking.png',
                 fit: BoxFit.fill,
               ),
               // Name strips and coin strips are part of the supplied frame PNG.
               label(1, .055, .685, .195, coins: false),
-              // Top 1 name is shifted upward by 1%.
-              label(0, .365, .660, .270, coins: false),
+              label(0, .365, .670, .270, coins: false),
               label(2, .755, .685, .195, coins: false),
-              // All three coin values are shifted upward by 1%.
-              label(1, .055, .765, .195, coins: true),
-              label(0, .365, .765, .270, coins: true),
-              label(2, .755, .765, .195, coins: true),
+              label(1, .055, .775, .195, coins: true),
+              label(0, .365, .775, .270, coins: true),
+              label(2, .755, .775, .195, coins: true),
             ],
           ),
         );
