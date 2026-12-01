@@ -12891,6 +12891,8 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
   bool _loading = true;
   String? _error;
   List<Map<String, dynamic>> _ranking = [];
+  Map<String, dynamic>? _myRankUser;
+  int? _myRankPosition;
   DateTime? _periodEnd;
   Timer? _countdownTimer;
   Duration _remaining = Duration.zero;
@@ -12956,6 +12958,26 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
       final raw = result['ranking'] ?? result['users'] ?? result['items'] ?? [];
       final endRaw = result['period_end']?.toString();
       final parsedEnd = endRaw == null ? null : DateTime.tryParse(endRaw)?.toLocal();
+      final myRankRaw = result['my_rank'] ?? result['myRank'] ??
+          result['current_user_rank'] ?? result['my_ranking'];
+      final currentUserRaw = result['current_user'] ?? result['me'] ?? result['my_user'];
+      Map<String, dynamic>? parsedMyRankUser;
+      int? parsedMyRankPosition;
+      if (myRankRaw is Map) {
+        parsedMyRankUser = Map<String, dynamic>.from(myRankRaw);
+        final rankValue = parsedMyRankUser['rank'] ??
+            parsedMyRankUser['position'] ?? parsedMyRankUser['rank_number'];
+        parsedMyRankPosition = rankValue is num
+            ? rankValue.toInt()
+            : int.tryParse(rankValue?.toString() ?? '');
+      } else if (myRankRaw != null) {
+        parsedMyRankPosition = myRankRaw is num
+            ? myRankRaw.toInt()
+            : int.tryParse(myRankRaw.toString());
+      }
+      if (currentUserRaw is Map) {
+        parsedMyRankUser ??= Map<String, dynamic>.from(currentUserRaw);
+      }
       final list = raw is List
           ? raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
           : <Map<String, dynamic>>[];
@@ -12963,6 +12985,8 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
       if (!mounted) return;
       setState(() {
         _ranking = list.take(30).toList();
+        _myRankUser = parsedMyRankUser;
+        _myRankPosition = parsedMyRankPosition;
         _periodEnd = parsedEnd ?? _fallbackPeriodEnd();
         _loading = false;
       });
@@ -13064,7 +13088,8 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
           decoration: BoxDecoration(
             gradient: selected
                 ? const LinearGradient(colors: [Color(0xFF9D3C86), Color(0xFF4A286D)])
-                : const LinearGradient(colors: [Color(0xFF30203A), Color(0xFF211629)]),
+                : null,
+            color: selected ? null : Colors.transparent,
             borderRadius: BorderRadius.circular(50),
             border: Border.all(color: selected ? _gold : Colors.white12, width: selected ? 1.4 : 1),
           ),
@@ -13234,6 +13259,71 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
     );
   }
 
+  Widget _myRankBar() {
+    final user = _myRankUser ?? <String, dynamic>{};
+    final rankText = _myRankPosition == null || _myRankPosition! <= 0
+        ? '—'
+        : _myRankPosition.toString();
+    final name = user.isEmpty ? 'MY RANK' : _name(user);
+    final avatarUrl = user.isEmpty ? '' : _avatar(user);
+    final coinValue = user.isEmpty ? 0 : _coins(user);
+
+    return SafeArea(
+      top: false,
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(13, 7, 13, 10),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+        decoration: BoxDecoration(
+          color: const Color(0xE62B1308),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: _gold, width: 1.7),
+          boxShadow: [
+            BoxShadow(color: _gold.withOpacity(.18), blurRadius: 10),
+            const BoxShadow(color: Colors.black26, blurRadius: 7, offset: Offset(0, 3)),
+          ],
+        ),
+        child: Row(children: [
+          SizedBox(
+            width: 30,
+            child: Text(rankText,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: _gold, fontSize: 18, fontWeight: FontWeight.w900)),
+          ),
+          const SizedBox(width: 8),
+          if (user.isNotEmpty)
+            _avatarTap(user, radius: 19)
+          else
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: _gold, width: 1.5),
+              ),
+              child: ClipOval(
+                child: Image.asset(
+                  'assets/ChatGPT Image Oct 8, 2026, 11_35_07 PM.png',
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const Icon(Icons.person, color: _gold),
+                ),
+              ),
+            ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
+          ),
+          Image.asset('assets/mindo_coin.png', width: 19, height: 19, fit: BoxFit.contain),
+          const SizedBox(width: 5),
+          Text(coinValue.toString(),
+            style: const TextStyle(color: Color(0xFFFFE39A), fontWeight: FontWeight.w900, fontSize: 13)),
+        ]),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final topThree = _ranking.take(3).toList();
@@ -13243,14 +13333,16 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
           ? topThree[index]
           : <String, dynamic>{'is_placeholder': true, 'total_coins': 0},
     );
-    final rest = _ranking.length > 3 ? _ranking.skip(3).toList() : <Map<String, dynamic>>[];
+    final rest = _ranking.length > 3 ? _ranking.skip(3).take(27).toList() : <Map<String, dynamic>>[];
+
     return Scaffold(
       backgroundColor: _deep,
       appBar: AppBar(
         backgroundColor: _deep,
         foregroundColor: _gold,
         elevation: 0,
-        title: const Text('ROOM RANKING', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2, fontSize: 17)),
+        title: const Text('ROOM RANKING',
+          style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2, fontSize: 17)),
         centerTitle: true,
       ),
       body: Container(
@@ -13270,7 +13362,7 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
             child: Container(
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: const Color(0xAA25132E),
+                color: const Color(0x5525132E),
                 borderRadius: BorderRadius.circular(50),
                 border: Border.all(color: _gold, width: 1.4),
                 boxShadow: [BoxShadow(color: _gold.withOpacity(.16), blurRadius: 10)],
@@ -13287,7 +13379,7 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
             child: Container(
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: const Color(0x6625132E),
+                color: const Color(0x5525132E),
                 borderRadius: BorderRadius.circular(50),
                 border: Border.all(color: _gold, width: 1.2),
                 boxShadow: [BoxShadow(color: _gold.withOpacity(.10), blurRadius: 7)],
@@ -13326,26 +13418,52 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
                           const Icon(Icons.emoji_events_rounded, color: _gold, size: 54),
                           const SizedBox(height: 12),
                           const Text('Ranking data is not available yet.',
-                            textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                           const SizedBox(height: 8),
                           Text(_error!, textAlign: TextAlign.center,
                             style: const TextStyle(color: Colors.white60, fontSize: 11)),
                           const SizedBox(height: 14),
-                          OutlinedButton.icon(onPressed: _loadRanking, icon: const Icon(Icons.refresh), label: const Text('Retry')),
+                          OutlinedButton.icon(
+                            onPressed: _loadRanking,
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('Retry'),
+                          ),
                         ]),
                       ))
-                    : RefreshIndicator(
-                            onRefresh: _loadRanking,
-                            child: ListView(
-                              padding: const EdgeInsets.fromLTRB(13, 12, 13, 22),
-                              children: [
-                                _roomTrophyPodium(displayTopThree),
-                                const SizedBox(height: 10),
-                                ...rest.asMap().entries.map((entry) => _rankingRow(entry.key, entry.value)),
-                              ],
-                            ),
-                          ),
+                    : LayoutBuilder(
+                        builder: (context, constraints) {
+                          final podiumHeight = constraints.maxWidth * 941 / 1671;
+                          return Stack(
+                            clipBehavior: Clip.hardEdge,
+                            children: [
+                              // Rank 4–30 scroll underneath the fixed Top 3 podium.
+                              Positioned.fill(
+                                child: ListView.builder(
+                                  padding: EdgeInsets.fromLTRB(
+                                    13,
+                                    podiumHeight + 10,
+                                    13,
+                                    14,
+                                  ),
+                                  itemCount: rest.length,
+                                  itemBuilder: (context, index) =>
+                                      _rankingRow(index, rest[index]),
+                                ),
+                              ),
+                              // Fixed Top 3 foreground: list rows pass behind this layer.
+                              Positioned(
+                                left: 13,
+                                right: 13,
+                                top: 0,
+                                child: _roomTrophyPodium(displayTopThree),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
           ),
+          _myRankBar(),
         ]),
       ),
     );
