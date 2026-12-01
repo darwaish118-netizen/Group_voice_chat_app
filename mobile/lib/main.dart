@@ -11554,13 +11554,13 @@ class _GlobalWealthRankingScreenState extends State<GlobalWealthRankingScreen> {
               // User names inside the three name plates.
               nameFor(2, .045, .740, .245, .065),
               // Move Frame 1 name upward by 1%.
-              nameFor(1, .355, .675, .290, .075),
+              nameFor(1, .355, .665, .290, .075),
               nameFor(3, .710, .740, .245, .065),
 
               // Move all three coin totals upward by 1%.
-              coinsFor(2, .055, .810, .230, .060),
-              coinsFor(1, .370, .795, .260, .065),
-              coinsFor(3, .720, .810, .230, .060),
+              coinsFor(2, .055, .800, .230, .060),
+              coinsFor(1, .370, .785, .260, .065),
+              coinsFor(3, .720, .800, .230, .060),
             ],
           ),
         );
