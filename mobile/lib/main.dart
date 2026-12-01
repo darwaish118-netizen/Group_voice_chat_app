@@ -11535,10 +11535,10 @@ class _GlobalWealthRankingScreenState extends State<GlobalWealthRankingScreen> {
             children: [
               // Circular avatars are clipped and placed behind the transparent
               // openings in the single combined Wealth frame image.
-              // Enlarge all three podium avatars by 2% and lift them by 1%.
-              avatarFor(2, 273.8 / imageWidth, (496.5 / imageHeight) - .01, width * .165 * 1.02 * 1.015 * .98 * 1.02 * 1.02),
-              avatarFor(1, 834.5 / imageWidth, (404.2 / imageHeight) - .01, width * .205 * 1.02 * 1.015 * 1.02 * 1.02),
-              avatarFor(3, 1394.9 / imageWidth, (495.8 / imageHeight) - .01, width * .165 * 1.02 * 1.015 * .98 * 1.02 * 1.02),
+              // Enlarge all three podium avatars by a further 1.5% and position them 0.25% lower.
+              avatarFor(2, 273.8 / imageWidth, (496.5 / imageHeight) - .0075, width * .165 * 1.02 * 1.015 * .98 * 1.02 * 1.02 * 1.015),
+              avatarFor(1, 834.5 / imageWidth, (404.2 / imageHeight) - .0075, width * .205 * 1.02 * 1.015 * 1.02 * 1.02 * 1.015),
+              avatarFor(3, 1394.9 / imageWidth, (495.8 / imageHeight) - .0075, width * .165 * 1.02 * 1.015 * .98 * 1.02 * 1.02 * 1.015),
 
               // Keep the complete combined frame artwork in front of the DPs.
               Positioned.fill(
@@ -11553,13 +11553,13 @@ class _GlobalWealthRankingScreenState extends State<GlobalWealthRankingScreen> {
 
               // User names inside the three name plates.
               nameFor(2, .045, .740, .245, .065),
-              // Move Frame 1 name downward by 1%.
-              nameFor(1, .355, .675, .290, .075),
+              // Move Frame 1 name a further 1% downward.
+              nameFor(1, .355, .685, .290, .075),
               nameFor(3, .710, .740, .245, .065),
 
-              // Move Frame 1 coin total downward by 1%.
+              // Move Frame 1 coin total a further 1% downward.
               coinsFor(2, .055, .800, .230, .060),
-              coinsFor(1, .370, .795, .260, .065),
+              coinsFor(1, .370, .805, .260, .065),
               coinsFor(3, .720, .800, .230, .060),
             ],
           ),
