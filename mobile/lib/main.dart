@@ -13079,23 +13079,38 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
       child: GestureDetector(
         onTap: () {
           if (_category == value) return;
+          // Switch immediately: avoid the overlapping/double-color animation.
           setState(() => _category = value);
           _loadRanking();
         },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
+        child: Container(
           padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 8),
           decoration: BoxDecoration(
             gradient: selected
-                ? const LinearGradient(colors: [Color(0xFF9D3C86), Color(0xFF4A286D)])
+                ? const LinearGradient(
+                    colors: [Color(0xFFFFB52E), Color(0xFFE66B19)],
+                  )
                 : null,
             color: selected ? null : Colors.transparent,
             borderRadius: BorderRadius.circular(50),
-            border: Border.all(color: selected ? _gold : Colors.white12, width: selected ? 1.4 : 1),
+            border: Border.all(
+              color: selected ? const Color(0xFFFFE4A0) : Colors.transparent,
+              width: 1.2,
+            ),
+            boxShadow: selected
+                ? [BoxShadow(color: const Color(0xFFFFA52B).withOpacity(.22), blurRadius: 7)]
+                : const [],
           ),
           child: Center(
-            child: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900,
-              letterSpacing: 1, fontSize: 13)),
+            child: Text(
+              title,
+              style: TextStyle(
+                color: selected ? const Color(0xFF401C0B) : Colors.white,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 1,
+                fontSize: 13,
+              ),
+            ),
           ),
         ),
       ),
