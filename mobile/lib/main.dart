@@ -12454,7 +12454,7 @@ class _GlobalRoomRankingScreenState extends State<GlobalRoomRankingScreen> {
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: const Color(0xCC260B35),
+        color: const Color(0x5525132E),
         borderRadius: BorderRadius.circular(50),
         border: Border.all(color: const Color(0xFFFFC84A), width: 1.2),
         boxShadow: const [
