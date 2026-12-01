@@ -11536,9 +11536,9 @@ class _GlobalWealthRankingScreenState extends State<GlobalWealthRankingScreen> {
               // Circular avatars are clipped and placed behind the transparent
               // openings in the single combined Wealth frame image.
               // Reduce only the side podium avatars (Frame 2 and Frame 3) by 2%.
-              avatarFor(2, 273.8 / imageWidth, 496.5 / imageHeight, width * .165 * 1.02 * 1.015 * .98),
-              avatarFor(1, 834.5 / imageWidth, 404.2 / imageHeight, width * .205 * 1.02 * 1.015),
-              avatarFor(3, 1394.9 / imageWidth, 495.8 / imageHeight, width * .165 * 1.02 * 1.015 * .98),
+              avatarFor(2, 273.8 / imageWidth, 496.5 / imageHeight, width * .165 * 1.02 * 1.015 * .98 * 1.02),
+              avatarFor(1, 834.5 / imageWidth, 404.2 / imageHeight, width * .205 * 1.02 * 1.015 * 1.02),
+              avatarFor(3, 1394.9 / imageWidth, 495.8 / imageHeight, width * .165 * 1.02 * 1.015 * .98 * 1.02),
 
               // Keep the complete combined frame artwork in front of the DPs.
               Positioned.fill(
@@ -11554,12 +11554,12 @@ class _GlobalWealthRankingScreenState extends State<GlobalWealthRankingScreen> {
               // User names inside the three name plates.
               nameFor(2, .045, .740, .245, .065),
               // Move Frame 1 name upward by 1%.
-              nameFor(1, .355, .665, .290, .075),
+              nameFor(1, .355, .675, .290, .075),
               nameFor(3, .710, .740, .245, .065),
 
               // Move all three coin totals upward by 1%.
               coinsFor(2, .055, .800, .230, .060),
-              coinsFor(1, .370, .785, .260, .065),
+              coinsFor(1, .370, .795, .260, .065),
               coinsFor(3, .720, .800, .230, .060),
             ],
           ),
@@ -11761,14 +11761,14 @@ class _GlobalWealthRankingScreenState extends State<GlobalWealthRankingScreen> {
 
   Widget _rankingSegmentShell({required Widget child}) {
     return Container(
-      padding: const EdgeInsets.all(3),
+      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: const Color(0xCC260B35),
+        // Match the translucent shell used by the Room Trophy ranking tabs.
+        color: const Color(0x5525132E),
         borderRadius: BorderRadius.circular(50),
-        border: Border.all(color: const Color(0xFFFFC84A), width: 1.2),
-        boxShadow: const [
-          BoxShadow(color: Color(0x665E19A8), blurRadius: 13, spreadRadius: 1),
-          BoxShadow(color: Color(0x44FFB52E), blurRadius: 7),
+        border: Border.all(color: _royalGold, width: 1.4),
+        boxShadow: [
+          BoxShadow(color: _royalGold.withOpacity(.16), blurRadius: 10),
         ],
       ),
       child: child,
