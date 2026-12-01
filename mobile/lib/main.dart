@@ -13051,8 +13051,7 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
           setState(() => _period = value);
           _loadRanking();
         },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
+        child: Container(
           padding: const EdgeInsets.symmetric(vertical: 7),
           decoration: BoxDecoration(
             gradient: selected
@@ -13061,9 +13060,7 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
             color: selected ? null : Colors.transparent,
             borderRadius: BorderRadius.circular(50),
             border: Border.all(color: selected ? const Color(0xFFFFE4A0) : Colors.transparent),
-            boxShadow: selected
-                ? [BoxShadow(color: const Color(0xFFFFA52B).withOpacity(.22), blurRadius: 7)]
-                : [],
+            boxShadow: const [],
           ),
           child: Text(label, textAlign: TextAlign.center,
             style: TextStyle(color: selected ? const Color(0xFF401C0B) : Colors.white70,
@@ -13224,7 +13221,7 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
             children: [
               // Paint profile photos first so the decorative frame PNG stays in front.
               profile(1, .151, .475, width * .205),
-              profile(0, .500, .405, width * .245),
+              profile(0, .500, .415, width * .245),
               profile(2, .846, .475, width * .205),
               Image.asset(
                 'assets/ranking/room_trophy_wealth/room_trophy_wealth_ranking.png',
@@ -13232,11 +13229,11 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
               ),
               // Name strips and coin strips are part of the supplied frame PNG.
               label(1, .055, .685, .195, coins: false),
-              label(0, .365, .685, .270, coins: false),
+              label(0, .365, .670, .270, coins: false),
               label(2, .755, .685, .195, coins: false),
-              label(1, .055, .790, .195, coins: true),
-              label(0, .365, .790, .270, coins: true),
-              label(2, .755, .790, .195, coins: true),
+              label(1, .055, .775, .195, coins: true),
+              label(0, .365, .775, .270, coins: true),
+              label(2, .755, .775, .195, coins: true),
             ],
           ),
         );
