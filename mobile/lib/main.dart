@@ -13233,9 +13233,9 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
               label(1, .055, .685, .195, coins: false),
               label(0, .365, .670, .270, coins: false),
               label(2, .755, .685, .195, coins: false),
-              label(1, .055, .775, .195, coins: true),
-              label(0, .365, .775, .270, coins: true),
-              label(2, .755, .775, .195, coins: true),
+              label(1, .055, .785, .195, coins: true),
+              label(0, .365, .785, .270, coins: true),
+              label(2, .755, .785, .195, coins: true),
             ],
           ),
         );
