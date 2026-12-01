@@ -13049,7 +13049,7 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
     );
   }
 
-  Widget _categoryButton(String title, String value, IconData icon) {
+  Widget _categoryButton(String title, String value) {
     final selected = _category == value;
     return Expanded(
       child: GestureDetector(
@@ -13060,7 +13060,7 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
         },
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 220),
-          padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 8),
+          padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 8),
           decoration: BoxDecoration(
             gradient: selected
                 ? const LinearGradient(colors: [Color(0xFF9D3C86), Color(0xFF4A286D)])
@@ -13068,12 +13068,10 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
             borderRadius: BorderRadius.circular(50),
             border: Border.all(color: selected ? _gold : Colors.white12, width: selected ? 1.4 : 1),
           ),
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(icon, color: _gold, size: 22),
-            const SizedBox(width: 7),
-            Text(title, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900,
+          child: Center(
+            child: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900,
               letterSpacing: 1, fontSize: 13)),
-          ]),
+          ),
         ),
       ),
     );
@@ -13184,14 +13182,14 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
           child: Stack(
             fit: StackFit.expand,
             children: [
+              // Paint profile photos first so the decorative frame PNG stays in front.
+              profile(1, .151, .475, width * .205),
+              profile(0, .500, .405, width * .245),
+              profile(2, .846, .475, width * .205),
               Image.asset(
                 'assets/ranking/room_trophy_wealth/room_trophy_wealth_ranking.png',
                 fit: BoxFit.fill,
               ),
-              // Profile positions align with the three transparent portrait windows.
-              profile(1, .151, .475, width * .205),
-              profile(0, .500, .405, width * .245),
-              profile(2, .846, .475, width * .205),
               // Name strips and coin strips are part of the supplied frame PNG.
               label(1, .055, .685, .195, coins: false),
               label(0, .365, .685, .270, coins: false),
@@ -13255,17 +13253,18 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
         title: const Text('ROOM RANKING', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2, fontSize: 17)),
         centerTitle: true,
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          Positioned.fill(
-            child: Image.asset(
-              'assets/ranking/room_trophy_wealth/room_trophy_wealth_ranking_background.png',
-              fit: BoxFit.cover,
-              alignment: Alignment.topCenter,
-            ),
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        decoration: const BoxDecoration(
+          color: Color(0xFF080609),
+          image: DecorationImage(
+            image: AssetImage('assets/ranking/room_trophy_wealth/room_trophy_wealth_ranking_background.png'),
+            fit: BoxFit.cover,
+            alignment: Alignment.topCenter,
           ),
-          Column(children: [
+        ),
+        child: Column(children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             child: Container(
@@ -13277,9 +13276,9 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
                 boxShadow: [BoxShadow(color: _gold.withOpacity(.16), blurRadius: 10)],
               ),
               child: Row(children: [
-                _categoryButton('WEALTH', 'wealth', Icons.workspace_premium_rounded),
+                _categoryButton('WEALTH', 'wealth'),
                 const SizedBox(width: 4),
-                _categoryButton('CHARM', 'charm', Icons.diamond_rounded),
+                _categoryButton('CHARM', 'charm'),
               ]),
             ),
           ),
@@ -13348,7 +13347,6 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
                           ),
           ),
         ]),
-        ],
       ),
     );
   }
