@@ -11535,9 +11535,10 @@ class _GlobalWealthRankingScreenState extends State<GlobalWealthRankingScreen> {
             children: [
               // Circular avatars are clipped and placed behind the transparent
               // openings in the single combined Wealth frame image.
-              avatarFor(2, 273.8 / imageWidth, 496.5 / imageHeight, width * .165 * 1.02 * 1.015),
+              // Reduce only the side podium avatars (Frame 2 and Frame 3) by 2%.
+              avatarFor(2, 273.8 / imageWidth, 496.5 / imageHeight, width * .165 * 1.02 * 1.015 * .98),
               avatarFor(1, 834.5 / imageWidth, 404.2 / imageHeight, width * .205 * 1.02 * 1.015),
-              avatarFor(3, 1394.9 / imageWidth, 495.8 / imageHeight, width * .165 * 1.02 * 1.015),
+              avatarFor(3, 1394.9 / imageWidth, 495.8 / imageHeight, width * .165 * 1.02 * 1.015 * .98),
 
               // Keep the complete combined frame artwork in front of the DPs.
               Positioned.fill(
@@ -11552,13 +11553,14 @@ class _GlobalWealthRankingScreenState extends State<GlobalWealthRankingScreen> {
 
               // User names inside the three name plates.
               nameFor(2, .045, .740, .245, .065),
-              nameFor(1, .355, .685, .290, .075),
+              // Move Frame 1 name upward by 1%.
+              nameFor(1, .355, .675, .290, .075),
               nameFor(3, .710, .740, .245, .065),
 
-              // Coin totals inside the lower plates.
-              coinsFor(2, .055, .820, .230, .060),
-              coinsFor(1, .370, .805, .260, .065),
-              coinsFor(3, .720, .820, .230, .060),
+              // Move all three coin totals upward by 1%.
+              coinsFor(2, .055, .810, .230, .060),
+              coinsFor(1, .370, .795, .260, .065),
+              coinsFor(3, .720, .810, .230, .060),
             ],
           ),
         );
