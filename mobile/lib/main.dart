@@ -12588,7 +12588,7 @@ class _GlobalRoomRankingScreenState extends State<GlobalRoomRankingScreen> {
           final valueWidth = rank == 1 ? .285 : .225;
           return Positioned(
             left: width * left,
-            top: height * (rank == 1 ? .760 : .735), // All three coin values moved up by 1.5%
+            top: height * (rank == 1 ? .770 : .745), // Global Room Ranking: all three coin values moved down by 1%
             width: width * valueWidth,
             height: height * .085,
             child: SizedBox.expand(
@@ -13233,9 +13233,9 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
               label(1, .055, .685, .195, coins: false),
               label(0, .365, .670, .270, coins: false),
               label(2, .755, .685, .195, coins: false),
-              label(1, .055, .785, .195, coins: true),
-              label(0, .365, .785, .270, coins: true),
-              label(2, .755, .785, .195, coins: true),
+              label(1, .055, .775, .195, coins: true),
+              label(0, .365, .775, .270, coins: true),
+              label(2, .755, .775, .195, coins: true),
             ],
           ),
         );
