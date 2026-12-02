@@ -13231,11 +13231,11 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
               ),
               // Name strips and coin strips are part of the supplied frame PNG.
               label(1, .055, .685, .195, coins: false),
-              label(0, .365, .670, .270, coins: false),
+              label(0, .365, .660, .270, coins: false),
               label(2, .755, .685, .195, coins: false),
-              label(1, .055, .775, .195, coins: true),
-              label(0, .365, .775, .270, coins: true),
-              label(2, .755, .775, .195, coins: true),
+              label(1, .055, .765, .195, coins: true),
+              label(0, .365, .765, .270, coins: true),
+              label(2, .755, .765, .195, coins: true),
             ],
           ),
         );
