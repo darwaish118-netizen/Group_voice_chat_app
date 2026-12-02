@@ -13003,7 +13003,14 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
   }
 
   int _coins(Map<String, dynamic> user) {
-    final raw = user['total_coins'] ?? user['coins'] ?? user['coin_amount'] ?? 0;
+    final raw = _category == 'charm'
+        ? (user['total_charm'] ??
+            user['total_charm_points'] ??
+            user['charm_points'] ??
+            user['charm'] ??
+            user['charm_total'] ??
+            0)
+        : (user['total_coins'] ?? user['coins'] ?? user['coin_amount'] ?? 0);
     return raw is num ? raw.toInt() : int.tryParse(raw.toString()) ?? 0;
   }
 
@@ -13143,7 +13150,7 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final height = width * 941 / 1671;
+        final height = width * (_category == 'charm' ? 982 / 1602 : 941 / 1671);
         Widget profile(int index, double left, double top, double size) {
           if (index >= users.length) return const SizedBox.shrink();
           final user = users[index];
@@ -13222,20 +13229,22 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
             fit: StackFit.expand,
             children: [
               // Paint profile photos first so the decorative frame PNG stays in front.
-              profile(1, .151, .475, width * .205),
-              profile(0, .500, .415, width * .245),
-              profile(2, .846, .475, width * .205),
+              profile(1, .151, _category == 'charm' ? .405 : .475, width * .205),
+              profile(0, .500, _category == 'charm' ? .385 : .415, width * .245),
+              profile(2, .846, _category == 'charm' ? .405 : .475, width * .205),
               Image.asset(
-                'assets/ranking/room_trophy_wealth/room_trophy_wealth_ranking.png',
+                _category == 'charm'
+                    ? 'assets/ranking/room_trophy_charm/room_trophy_charm_ranking.png'
+                    : 'assets/ranking/room_trophy_wealth/room_trophy_wealth_ranking.png',
                 fit: BoxFit.fill,
               ),
               // Name strips and coin strips are part of the supplied frame PNG.
-              label(1, .055, .685, .195, coins: false),
-              label(0, .365, .660, .270, coins: false),
-              label(2, .755, .685, .195, coins: false),
-              label(1, .055, .765, .195, coins: true),
-              label(0, .365, .765, .270, coins: true),
-              label(2, .755, .765, .195, coins: true),
+              label(1, .055, _category == 'charm' ? .675 : .685, .195, coins: false),
+              label(0, .365, _category == 'charm' ? .655 : .660, .270, coins: false),
+              label(2, .755, _category == 'charm' ? .675 : .685, .195, coins: false),
+              label(1, .055, _category == 'charm' ? .785 : .765, .195, coins: true),
+              label(0, .365, _category == 'charm' ? .785 : .765, .270, coins: true),
+              label(2, .755, _category == 'charm' ? .785 : .765, .195, coins: true),
             ],
           ),
         );
@@ -13266,7 +13275,10 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
           Text('ID: ${_uid(user)}', style: const TextStyle(color: Colors.white60, fontSize: 10)),
         ])),
-        Image.asset('assets/mindo_coin.png', width: 17, height: 17, fit: BoxFit.contain),
+        if (_category == 'charm')
+          const Icon(Icons.favorite, color: Color(0xFFFF65B7), size: 17)
+        else
+          Image.asset('assets/mindo_coin.png', width: 17, height: 17, fit: BoxFit.contain),
         const SizedBox(width: 4),
         Text(_coins(user).toString(), style: const TextStyle(color: Color(0xFFFFE39A), fontWeight: FontWeight.w900, fontSize: 12)),
       ]),
@@ -13329,7 +13341,10 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
           ),
-          Image.asset('assets/mindo_coin.png', width: 19, height: 19, fit: BoxFit.contain),
+          if (_category == 'charm')
+            const Icon(Icons.favorite, color: Color(0xFFFF65B7), size: 19)
+          else
+            Image.asset('assets/mindo_coin.png', width: 19, height: 19, fit: BoxFit.contain),
           const SizedBox(width: 5),
           Text(coinValue.toString(),
             style: const TextStyle(color: Color(0xFFFFE39A), fontWeight: FontWeight.w900, fontSize: 13)),
@@ -13355,17 +13370,21 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
         backgroundColor: _deep,
         foregroundColor: _gold,
         elevation: 0,
-        title: const Text('ROOM RANKING',
-          style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2, fontSize: 17)),
+        title: Text(_category == 'charm' ? 'CHARM RANKING' : 'WEALTH RANKING',
+          style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2, fontSize: 17)),
         centerTitle: true,
       ),
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        decoration: const BoxDecoration(
-          color: Color(0xFF080609),
+        decoration: BoxDecoration(
+          color: const Color(0xFF080609),
           image: DecorationImage(
-            image: AssetImage('assets/ranking/room_trophy_wealth/room_trophy_wealth_ranking_background.png'),
+            image: AssetImage(
+              _category == 'charm'
+                  ? 'assets/ranking/room_trophy_charm/room_trophy_charm_ranking_background.png'
+                  : 'assets/ranking/room_trophy_wealth/room_trophy_wealth_ranking_background.png',
+            ),
             fit: BoxFit.cover,
             alignment: Alignment.topCenter,
           ),
@@ -13447,7 +13466,7 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
                       ))
                     : LayoutBuilder(
                         builder: (context, constraints) {
-                          final podiumHeight = constraints.maxWidth * 941 / 1671;
+                          final podiumHeight = constraints.maxWidth * (_category == 'charm' ? 982 / 1602 : 941 / 1671);
                           return Stack(
                             clipBehavior: Clip.hardEdge,
                             children: [
