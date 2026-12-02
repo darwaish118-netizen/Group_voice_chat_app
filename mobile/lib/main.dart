@@ -13203,24 +13203,33 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
             width: width * boxWidth,
             height: height * (coins ? .105 : .105),
             child: Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  user['is_placeholder'] == true
-                      ? (coins ? '0' : '*******')
-                      : (coins ? _coins(user).toString() : _name(user)),
-                  maxLines: 1,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: coins ? const Color(0xFFFFE8A6) : Colors.white,
-                    fontSize: coins ? 13 : 12,
-                    fontWeight: FontWeight.w900,
-                    shadows: const [
-                      Shadow(color: Colors.black, blurRadius: 4),
-                    ],
-                  ),
-                ),
-              ),
+              child: _category == 'charm' && !coins
+                  ? RoomCoverMarqueeRainbowText(
+                      text: user['is_placeholder'] == true ? '*******' : _name(user),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                      scrollPixelsPerSecond: 27,
+                      startPause: const Duration(seconds: 2),
+                      alignStart: false,
+                    )
+                  : FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        user['is_placeholder'] == true
+                            ? (coins ? '0' : '*******')
+                            : (coins ? _coins(user).toString() : _name(user)),
+                        maxLines: 1,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: coins ? const Color(0xFFFFE8A6) : Colors.white,
+                          fontSize: coins ? 13 : 12,
+                          fontWeight: FontWeight.w900,
+                          shadows: const [
+                            Shadow(color: Colors.black, blurRadius: 4),
+                          ],
+                        ),
+                      ),
+                    ),
             ),
           );
         }
@@ -13232,9 +13241,12 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
             fit: StackFit.expand,
             children: [
               // Paint profile photos first so the decorative frame PNG stays in front.
-              profile(1, .151, _category == 'charm' ? .405 : .475, width * .205),
-              profile(0, .500, _category == 'charm' ? .385 : .415, width * .245),
-              profile(2, .846, _category == 'charm' ? .405 : .475, width * .205),
+              profile(1, .151, _category == 'charm' ? .405 : .475,
+                  width * (_category == 'charm' ? .205 * .96 : .205)),
+              profile(0, .500, _category == 'charm' ? .385 : .415,
+                  width * (_category == 'charm' ? .245 * .96 : .245)),
+              profile(2, .846, _category == 'charm' ? .405 : .475,
+                  width * (_category == 'charm' ? .205 * .96 : .205)),
               Image.asset(
                 _category == 'charm'
                     ? 'assets/ranking/room_trophy_charm/room_trophy_charm_ranking.png'
@@ -13242,12 +13254,12 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
                 fit: BoxFit.fill,
               ),
               // Name strips and coin strips are part of the supplied frame PNG.
-              label(1, .055, _category == 'charm' ? .675 : .685, .195, coins: false),
-              label(0, .365, _category == 'charm' ? .655 : .660, .270, coins: false),
-              label(2, .755, _category == 'charm' ? .675 : .685, .195, coins: false),
-              label(1, .055, _category == 'charm' ? .785 : .765, .195, coins: true),
-              label(0, .365, _category == 'charm' ? .785 : .765, .270, coins: true),
-              label(2, .755, _category == 'charm' ? .785 : .765, .195, coins: true),
+              label(1, .055, _category == 'charm' ? .645 : .685, .195, coins: false),
+              label(0, .365, _category == 'charm' ? .635 : .660, .270, coins: false),
+              label(2, .755, _category == 'charm' ? .645 : .685, .195, coins: false),
+              label(1, .055, _category == 'charm' ? .755 : .765, .195, coins: true),
+              label(0, .365, _category == 'charm' ? .755 : .765, .270, coins: true),
+              label(2, .755, _category == 'charm' ? .755 : .765, .195, coins: true),
             ],
           ),
         );
