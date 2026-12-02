@@ -13003,8 +13003,11 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
   }
 
   int _coins(Map<String, dynamic> user) {
+    // The room-ranking API returns total_coins for both categories.
+    // For Charm, the backend sums successful gifts received (receiver_id).
     final raw = _category == 'charm'
-        ? (user['total_charm'] ??
+        ? (user['total_coins'] ??
+            user['total_charm'] ??
             user['total_charm_points'] ??
             user['charm_points'] ??
             user['charm'] ??
