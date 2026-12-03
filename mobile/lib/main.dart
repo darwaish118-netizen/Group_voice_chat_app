@@ -13246,12 +13246,12 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
               // All changes remain isolated to Room Trophy Charm Ranking.
               profile(1, _category == 'charm' ? .161 : .151,
                   _category == 'charm' ? .450 : .475,
-                  width * (_category == 'charm' ? .205 * .96 * .98 * .98 * .98 * .985 * .98 * 1.005 : .205)),
+                  width * (_category == 'charm' ? .205 * .96 * .98 * .98 * .98 * .985 * .98 * 1.005 : .205 * .975)),
               profile(0, .500, _category == 'charm' ? .385 : .415,
-                  width * (_category == 'charm' ? .245 * .96 * .98 * .98 * .98 * 1.01 : .245)),
+                  width * (_category == 'charm' ? .245 * .96 * .98 * .98 * .98 * 1.01 : .245 * .985)),
               profile(2, _category == 'charm' ? .836 : .846,
                   _category == 'charm' ? .450 : .475,
-                  width * (_category == 'charm' ? .205 * .96 * .98 * .98 * .98 * .985 * .98 * 1.005 : .205)),
+                  width * (_category == 'charm' ? .205 * .96 * .98 * .98 * .98 * .985 * .98 * 1.005 : .205 * .975)),
               Image.asset(
                 _category == 'charm'
                     ? 'assets/ranking/room_trophy_charm/room_trophy_charm_ranking.png'
