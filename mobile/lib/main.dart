@@ -13241,12 +13241,14 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
             fit: StackFit.expand,
             children: [
               // Paint profile photos first so the decorative frame PNG stays in front.
-              profile(1, .151, _category == 'charm' ? .405 : .475,
-                  width * (_category == 'charm' ? .205 * .96 : .205)),
+              // Charm-only follow-up: preserve previous 4% reduction,
+              // then reduce all three DPs by another 2%; move side DPs down 2%.
+              profile(1, .151, _category == 'charm' ? .425 : .475,
+                  width * (_category == 'charm' ? .205 * .96 * .98 : .205)),
               profile(0, .500, _category == 'charm' ? .385 : .415,
-                  width * (_category == 'charm' ? .245 * .96 : .245)),
-              profile(2, .846, _category == 'charm' ? .405 : .475,
-                  width * (_category == 'charm' ? .205 * .96 : .205)),
+                  width * (_category == 'charm' ? .245 * .96 * .98 : .245)),
+              profile(2, .846, _category == 'charm' ? .425 : .475,
+                  width * (_category == 'charm' ? .205 * .96 * .98 : .205)),
               Image.asset(
                 _category == 'charm'
                     ? 'assets/ranking/room_trophy_charm/room_trophy_charm_ranking.png'
@@ -13257,9 +13259,10 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
               label(1, .055, _category == 'charm' ? .645 : .685, .195, coins: false),
               label(0, .365, _category == 'charm' ? .635 : .660, .270, coins: false),
               label(2, .755, _category == 'charm' ? .645 : .685, .195, coins: false),
-              label(1, .055, _category == 'charm' ? .755 : .765, .195, coins: true),
-              label(0, .365, _category == 'charm' ? .755 : .765, .270, coins: true),
-              label(2, .755, _category == 'charm' ? .755 : .765, .195, coins: true),
+              // Charm-only: all three coin values move 2% upward.
+              label(1, .055, _category == 'charm' ? .735 : .765, .195, coins: true),
+              label(0, .365, _category == 'charm' ? .735 : .765, .270, coins: true),
+              label(2, .755, _category == 'charm' ? .735 : .765, .195, coins: true),
             ],
           ),
         );
