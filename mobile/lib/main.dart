@@ -13244,12 +13244,16 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
               // Charm-only follow-up: preserve previous 4% reduction,
               // then reduce all three DPs by another 2%; move side DPs down 2%.
               // Charm-only: preserve prior DP reductions and apply another 2%.
-              profile(1, .151, _category == 'charm' ? .425 : .475,
-                  width * (_category == 'charm' ? .205 * .96 * .98 * .98 : .205)),
+              // Charm-only: reduce each DP another 2%; shift Frame 2 right/down
+              // and Frame 3 left/down by 1%. Other ranking podiums stay unchanged.
+              profile(1, _category == 'charm' ? .161 : .151,
+                  _category == 'charm' ? .435 : .475,
+                  width * (_category == 'charm' ? .205 * .96 * .98 * .98 * .98 : .205)),
               profile(0, .500, _category == 'charm' ? .385 : .415,
-                  width * (_category == 'charm' ? .245 * .96 * .98 * .98 : .245)),
-              profile(2, .846, _category == 'charm' ? .425 : .475,
-                  width * (_category == 'charm' ? .205 * .96 * .98 * .98 : .205)),
+                  width * (_category == 'charm' ? .245 * .96 * .98 * .98 * .98 : .245)),
+              profile(2, _category == 'charm' ? .836 : .846,
+                  _category == 'charm' ? .435 : .475,
+                  width * (_category == 'charm' ? .205 * .96 * .98 * .98 * .98 : .205)),
               Image.asset(
                 _category == 'charm'
                     ? 'assets/ranking/room_trophy_charm/room_trophy_charm_ranking.png'
