@@ -13241,17 +13241,17 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
             fit: StackFit.expand,
             children: [
               // Paint profile photos first so the decorative frame PNG stays in front.
-              // Charm-only follow-up: Frame 2 and Frame 3 are 2% smaller
-              // and shifted 1% down; Frame 1 retains its existing size.
+              // Charm-only follow-up: Frame 2 and Frame 3 are each 0.5% larger
+              // and shifted 0.5% upward; Frame 1 retains its existing size.
               // All changes remain isolated to Room Trophy Charm Ranking.
               profile(1, _category == 'charm' ? .161 : .151,
-                  _category == 'charm' ? .455 : .475,
-                  width * (_category == 'charm' ? .205 * .96 * .98 * .98 * .98 * .985 * .98 : .205)),
+                  _category == 'charm' ? .450 : .475,
+                  width * (_category == 'charm' ? .205 * .96 * .98 * .98 * .98 * .985 * .98 * 1.005 : .205)),
               profile(0, .500, _category == 'charm' ? .385 : .415,
                   width * (_category == 'charm' ? .245 * .96 * .98 * .98 * .98 * 1.01 : .245)),
               profile(2, _category == 'charm' ? .836 : .846,
-                  _category == 'charm' ? .455 : .475,
-                  width * (_category == 'charm' ? .205 * .96 * .98 * .98 * .98 * .985 * .98 : .205)),
+                  _category == 'charm' ? .450 : .475,
+                  width * (_category == 'charm' ? .205 * .96 * .98 * .98 * .98 * .985 * .98 * 1.005 : .205)),
               Image.asset(
                 _category == 'charm'
                     ? 'assets/ranking/room_trophy_charm/room_trophy_charm_ranking.png'
