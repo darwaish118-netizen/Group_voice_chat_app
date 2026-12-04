@@ -42,6 +42,11 @@ const pool = process.env.DATABASE_URL
     })
   : null;
 
+// The HTTP server starts before schema setup so Render can detect the port.
+// Database-backed routes can await this promise to avoid querying tables
+// while initDatabase() is still creating/updating the schema.
+let databaseInitPromise = Promise.resolve(true);
+
 // -------------------------
 // Database
 // -------------------------
@@ -1561,6 +1566,13 @@ app.get("/api/rooms", async (req, res) => {
   }
 
   try {
+    const databaseReady = await databaseInitPromise;
+    if (!databaseReady) {
+      return res.status(503).json({
+        message: "Database initialization failed. Please try again shortly.",
+      });
+    }
+
     const result = await pool.query(`
   SELECT
     rooms.id,
@@ -1593,7 +1605,7 @@ ORDER BY total_coins DESC, rooms.created_at DESC
       rooms: result.rows,
     });
   } catch (error) {
-    console.error(error);
+    console.error("Could not load rooms:", error);
 
     res.status(500).json({
       message: "Could not load rooms",
@@ -3516,12 +3528,14 @@ app.post("/api/coins/demo", authMiddleware, async (req, res) => {
 const httpServer = app.listen(PORT, "0.0.0.0", () => {
   console.log(`Group Voice Chat API running on port ${PORT}`);
 
-  initDatabase()
+  databaseInitPromise = initDatabase()
     .then(() => {
       console.log("Database initialization completed.");
+      return true;
     })
     .catch((error) => {
       console.error("Database initialization failed:", error);
+      return false;
     });
 });
 
