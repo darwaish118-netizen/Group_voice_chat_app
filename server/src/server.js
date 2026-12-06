@@ -148,6 +148,20 @@ await pool.query(`
     ADD COLUMN IF NOT EXISTS seat_count INTEGER NOT NULL DEFAULT 10
   `);
 
+  // Main-admin controlled feature gate for 30-microphone rooms.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS app_feature_settings (
+      key VARCHAR(100) PRIMARY KEY,
+      enabled BOOLEAN NOT NULL DEFAULT FALSE,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
+    INSERT INTO app_feature_settings(key, enabled)
+    VALUES ('allow_30_mic_rooms', FALSE)
+    ON CONFLICT (key) DO NOTHING
+  `);
+
   await pool.query(`
     ALTER TABLE rooms
     ADD COLUMN IF NOT EXISTS cover_image_url TEXT
@@ -563,6 +577,41 @@ async function mainAdminMiddleware(req, res, next) {
     res.status(500).json({ message: "Could not verify Main Admin access" });
   }
 }
+
+// -------------------------
+// LiveKit feature controls (main admin only)
+// -------------------------
+app.get("/api/admin/livekit/30-mic", authMiddleware, mainAdminMiddleware, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT enabled FROM app_feature_settings WHERE key = 'allow_30_mic_rooms'`
+    );
+    res.json({ enabled: result.rows[0]?.enabled === true });
+  } catch (error) {
+    console.error("Could not read 30-mic feature setting:", error);
+    res.status(500).json({ message: "Could not load 30-mic setting" });
+  }
+});
+
+app.put("/api/admin/livekit/30-mic", authMiddleware, mainAdminMiddleware, async (req, res) => {
+  if (typeof req.body?.enabled !== "boolean") {
+    return res.status(400).json({ message: "enabled must be true or false" });
+  }
+  try {
+    const result = await pool.query(
+      `INSERT INTO app_feature_settings(key, enabled, updated_at)
+       VALUES ('allow_30_mic_rooms', $1, NOW())
+       ON CONFLICT (key) DO UPDATE
+       SET enabled = EXCLUDED.enabled, updated_at = NOW()
+       RETURNING enabled`,
+      [req.body.enabled]
+    );
+    res.json({ enabled: result.rows[0].enabled });
+  } catch (error) {
+    console.error("Could not update 30-mic feature setting:", error);
+    res.status(500).json({ message: "Could not update 30-mic setting" });
+  }
+});
 
 // -------------------------
 // Health
@@ -1682,6 +1731,17 @@ if (!allowedSeats.includes(seatCount)) {
   });
 }
 
+if (seatCount === 30) {
+  const feature = await pool.query(
+    `SELECT enabled FROM app_feature_settings WHERE key = 'allow_30_mic_rooms'`
+  );
+  if (feature.rows[0]?.enabled !== true) {
+    return res.status(403).json({
+      message: "30-mic rooms are currently disabled by the administrator"
+    });
+  }
+}
+
     if (!name || name.trim().length < 2) {
       return res.status(400).json({
         message: "Room name is required",
@@ -1741,6 +1801,78 @@ res.status(201).json({
   }
 });
 
+
+// -------------------------
+// LiveKit room access token
+// -------------------------
+// Every present room member may subscribe. Only a user with an approved
+// room seat receives publish permission; room_seats is the server-side mic gate.
+app.post("/api/rooms/:roomId/livekit-token", authMiddleware, async (req, res) => {
+  if (!pool) return res.status(503).json({ message: "Database is not configured" });
+
+  const liveKitUrl = process.env.LIVEKIT_URL;
+  const liveKitApiKey = process.env.LIVEKIT_API_KEY;
+  const liveKitApiSecret = process.env.LIVEKIT_API_SECRET;
+  if (!liveKitUrl || !liveKitApiKey || !liveKitApiSecret) {
+    return res.status(503).json({ message: "LiveKit is not configured on the server" });
+  }
+
+  try {
+    const roomResult = await pool.query(
+      `SELECT id, name, owner_id, seat_count FROM rooms WHERE id = $1`,
+      [req.params.roomId]
+    );
+    if (!roomResult.rows.length) return res.status(404).json({ message: "Room not found" });
+
+    const presence = await pool.query(
+      `SELECT 1 FROM room_presence
+       WHERE room_id = $1 AND user_id = $2
+         AND last_seen >= NOW() - INTERVAL '2 minutes'`,
+      [req.params.roomId, req.user.id]
+    );
+    if (!presence.rows.length) {
+      return res.status(403).json({ message: "Enter the room before requesting a voice token" });
+    }
+
+    const seat = await pool.query(
+      `SELECT seat_number FROM room_seats WHERE room_id = $1 AND user_id = $2`,
+      [req.params.roomId, req.user.id]
+    );
+    const featureResult = await pool.query(
+      `SELECT enabled FROM app_feature_settings WHERE key = 'allow_30_mic_rooms'`
+    );
+    const thirtyMicEnabled = featureResult.rows[0]?.enabled === true;
+    const roomMicLimit = Number(roomResult.rows[0].seat_count);
+    const canPublish = seat.rows.length > 0 &&
+      Number(seat.rows[0].seat_number) <= roomMicLimit &&
+      (roomMicLimit !== 30 || thirtyMicEnabled);
+
+    const token = new AccessToken(liveKitApiKey, liveKitApiSecret, {
+      identity: req.user.id,
+      ttl: "5m"
+    });
+    token.addGrant({
+      roomJoin: true,
+      room: req.params.roomId,
+      canSubscribe: true,
+      canPublish,
+      canPublishData: true
+    });
+
+    res.json({
+      serverUrl: liveKitUrl,
+      token: await token.toJwt(),
+      roomName: req.params.roomId,
+      canPublish,
+      seatNumber: canPublish ? Number(seat.rows[0].seat_number) : null,
+      micLimit: roomMicLimit,
+      thirtyMicFeatureEnabled: thirtyMicEnabled
+    });
+  } catch (error) {
+    console.error("LiveKit token creation failed:", error);
+    res.status(500).json({ message: "Could not create LiveKit token" });
+  }
+});
 
 // -------------------------
 // Secure room gifts and wallet debit
