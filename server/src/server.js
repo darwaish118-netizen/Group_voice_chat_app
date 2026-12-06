@@ -8,6 +8,7 @@ const { Pool } = require("pg");
 const { v4: uuidv4 } = require("uuid");
 const crypto = require("crypto");
 const { S3Client, PutObjectCommand, GetObjectCommand } = require("@aws-sdk/client-s3");
+const { AccessToken } = require("livekit-server-sdk");
 const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 
 function containsRestrictedMindoName(value) {
