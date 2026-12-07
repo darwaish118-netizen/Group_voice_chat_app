@@ -13,6 +13,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_svga_easyplayer/flutter_svga_easyplayer.dart';
 import 'package:video_player/video_player.dart';
 import 'package:livekit_client/livekit_client.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 const String apiBaseUrl =
     'https://mindo-voice-chat-server.onrender.com';
@@ -619,10 +620,12 @@ Future<Map<String, dynamic>> createRoom(
     throw Exception(message);
   }
   Future<Map<String, dynamic>> getLiveKitToken(String token, String roomId) async {
-    final response = await http.post(
-      Uri.parse('$apiBaseUrl/api/rooms/$roomId/livekit-token'),
-      headers: {'Authorization': 'Bearer $token'},
-    );
+    final response = await http
+        .post(
+          Uri.parse('$apiBaseUrl/api/rooms/$roomId/livekit-token'),
+          headers: {'Authorization': 'Bearer $token'},
+        )
+        .timeout(const Duration(seconds: 15));
     return _handleResponse(response);
   }
 }
@@ -1527,6 +1530,20 @@ class _RegisterScreenState
 
   Future<void> pickProfileImage(ImageSource source) async {
     try {
+      if (source == ImageSource.camera) {
+        final status = await Permission.camera.request();
+        if (!status.isGranted) {
+          showMessage(
+            status.isPermanentlyDenied
+                ? 'Camera permission is disabled. Enable it in app settings to take a photo.'
+                : 'Allow camera permission to take a profile photo.',
+          );
+          if (status.isPermanentlyDenied) {
+            await openAppSettings();
+          }
+          return;
+        }
+      }
       final image = await _picker.pickImage(
         source: source,
         imageQuality: 80,
@@ -7212,6 +7229,25 @@ class _EditProfileScreenState
     ImageSource source,
   ) async {
     try {
+      if (source == ImageSource.camera) {
+        final status = await Permission.camera.request();
+        if (!status.isGranted) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                status.isPermanentlyDenied
+                    ? 'Camera permission is disabled. Enable it in app settings to take a photo.'
+                    : 'Allow camera permission to take a profile photo.',
+              ),
+            ),
+          );
+          if (status.isPermanentlyDenied) {
+            await openAppSettings();
+          }
+          return;
+        }
+      }
       final image =
           await _picker.pickImage(
         source: source,
@@ -8125,6 +8161,18 @@ XFile? _selectedRoomImage;
                                 
 onTap: () async {
   Navigator.pop(sheetContext);
+  final cameraStatus = await Permission.camera.request();
+  if (!cameraStatus.isGranted) {
+    _roomMessage(
+      cameraStatus.isPermanentlyDenied
+          ? 'Camera permission is disabled. Enable it in app settings to take a room photo.'
+          : 'Allow camera permission to take a room photo.',
+    );
+    if (cameraStatus.isPermanentlyDenied) {
+      await openAppSettings();
+    }
+    return;
+  }
 
   final XFile? image = await _roomImagePicker.pickImage(
     source: ImageSource.camera,
@@ -8404,6 +8452,7 @@ class _VoiceRoomScreenState
   bool _liveKitConnecting = false;
   bool _liveKitCanPublish = false;
   bool _liveKitStarted = false;
+  String? _liveKitError;
   Timer? _presenceHeartbeat;
   Timer? _reactionPoll;
   Timer? _giftPoll;
@@ -8491,31 +8540,56 @@ class _VoiceRoomScreenState
   Future<void> _connectLiveKit({bool forceReconnect = false}) async {
     if (_liveKitConnecting || !mounted || !_presenceStarted) return;
     _liveKitConnecting = true;
+    if (mounted) {
+      setState(() => _liveKitError = null);
+    }
     try {
-      final credentials = await api.getLiveKitToken(widget.token, widget.roomId);
-      final serverUrl = (credentials['serverUrl'] ?? '').toString();
-      final liveKitToken = (credentials['token'] ?? '').toString();
+      final credentials =
+          await api.getLiveKitToken(widget.token, widget.roomId);
+      final serverUrl = (credentials['serverUrl'] ?? '').toString().trim();
+      final liveKitToken = (credentials['token'] ?? '').toString().trim();
       final canPublish = credentials['canPublish'] == true;
+
       if (serverUrl.isEmpty || liveKitToken.isEmpty) {
-        throw Exception('LiveKit server details are missing.');
+        throw Exception(
+          'Server did not return LiveKit URL/token. Check Render LiveKit environment variables.',
+        );
+      }
+      if (!serverUrl.startsWith('wss://') && !serverUrl.startsWith('ws://')) {
+        throw Exception('Invalid LiveKit URL returned by server: $serverUrl');
       }
 
       final existing = _liveKitRoom;
-      if (existing != null && _liveKitStarted &&
-          !forceReconnect && canPublish == _liveKitCanPublish) {
+      if (existing != null &&
+          _liveKitStarted &&
+          !forceReconnect &&
+          canPublish == _liveKitCanPublish) {
         return;
       }
       if (existing != null) {
         _liveKitRoom = null;
         _liveKitStarted = false;
-        try { await existing.disconnect(); } catch (_) {}
+        try {
+          await existing.disconnect();
+        } catch (_) {}
       }
 
       final room = Room();
-      await room.connect(serverUrl, liveKitToken);
-      // Everyone enters muted. A new token with publish permission is issued
-      // only after the server confirms an approved room seat.
-      await room.localParticipant?.setMicrophoneEnabled(false);
+      try {
+        await room
+            .connect(serverUrl, liveKitToken)
+            .timeout(const Duration(seconds: 20));
+        // Everyone enters muted. Server-issued permission controls publishing.
+        await room.localParticipant
+            ?.setMicrophoneEnabled(false)
+            .timeout(const Duration(seconds: 10));
+      } catch (_) {
+        try {
+          await room.disconnect();
+        } catch (_) {}
+        rethrow;
+      }
+
       if (!mounted) {
         await room.disconnect();
         return;
@@ -8523,32 +8597,62 @@ class _VoiceRoomScreenState
       _liveKitRoom = room;
       _liveKitCanPublish = canPublish;
       _liveKitStarted = true;
+      _liveKitError = null;
       if (microphoneOn) setState(() => microphoneOn = false);
     } catch (e) {
-      debugPrint('LiveKit connection failed: $e');
-      if (mounted) _roomMessage('Voice connection failed. Please try again.');
+      final detail = e.toString().replaceFirst('Exception: ', '').trim();
+      debugPrint('LiveKit connection failed: $detail');
+      if (mounted) {
+        setState(() => _liveKitError = detail);
+        _roomMessage('Voice connection failed: $detail');
+      }
     } finally {
       _liveKitConnecting = false;
     }
   }
 
   Future<void> _toggleRoomMicrophone() async {
-    final room = _liveKitRoom;
+    var room = _liveKitRoom;
     if (room == null || !_liveKitStarted) {
-      _roomMessage('Voice is connecting. Please wait.');
-      return;
+      if (_liveKitConnecting) {
+        _roomMessage('Voice is connecting. Please wait.');
+        return;
+      }
+      await _connectLiveKit();
+      room = _liveKitRoom;
+      if (room == null || !_liveKitStarted) {
+        _roomMessage(
+          _liveKitError ?? 'Voice could not connect. Check your internet and try again.',
+        );
+        return;
+      }
     }
     if (!_liveKitCanPublish) {
       _roomMessage('Mic use ke liye pehle approved seat lena zaroori hai.');
       return;
     }
+
     final next = !microphoneOn;
     try {
+      if (next) {
+        final status = await Permission.microphone.request();
+        if (!status.isGranted) {
+          if (status.isPermanentlyDenied) {
+            _roomMessage(
+              'Microphone permission is disabled. Enable it in app settings to speak.',
+            );
+            await openAppSettings();
+          } else {
+            _roomMessage('Allow microphone permission to speak in the room.');
+          }
+          return;
+        }
+      }
       await room.localParticipant?.setMicrophoneEnabled(next);
       if (mounted) setState(() => microphoneOn = next);
     } catch (e) {
       debugPrint('LiveKit microphone toggle failed: $e');
-      _roomMessage('Microphone could not be changed.');
+      _roomMessage('Microphone could not be changed: $e');
     }
   }
 
