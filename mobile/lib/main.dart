@@ -8008,6 +8008,13 @@ class _RoomSettingsScreenState
     final ImagePicker _roomImagePicker = ImagePicker();
 XFile? _selectedRoomImage;
 
+  void _roomMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
