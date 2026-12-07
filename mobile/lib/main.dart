@@ -12,12 +12,14 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_svga_easyplayer/flutter_svga_easyplayer.dart';
 import 'package:video_player/video_player.dart';
+import 'package:livekit_client/livekit_client.dart';
 
 const String apiBaseUrl =
     'https://mindo-voice-chat-server.onrender.com';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await LiveKitClient.initialize();
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Color(0xFF10051F),
@@ -615,6 +617,13 @@ Future<Map<String, dynamic>> createRoom(
     }
 
     throw Exception(message);
+  }
+  Future<Map<String, dynamic>> getLiveKitToken(String token, String roomId) async {
+    final response = await http.post(
+      Uri.parse('$apiBaseUrl/api/rooms/$roomId/livekit-token'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    return _handleResponse(response);
   }
 }
 
@@ -8391,6 +8400,10 @@ class _VoiceRoomScreenState
   bool _roomFollowLoading = false;
   bool microphoneOn = false;
   bool speakerOn = true;
+  Room? _liveKitRoom;
+  bool _liveKitConnecting = false;
+  bool _liveKitCanPublish = false;
+  bool _liveKitStarted = false;
   Timer? _presenceHeartbeat;
   Timer? _reactionPoll;
   Timer? _giftPoll;
@@ -8464,6 +8477,97 @@ class _VoiceRoomScreenState
     }
   }
 
+  bool get _hasApprovedMicSeat {
+    if (currentUserId == null) return false;
+    for (final entry in seatMembers.entries) {
+      if (entry.key <= widget.seatCount &&
+          entry.value['id']?.toString() == currentUserId) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  Future<void> _connectLiveKit({bool forceReconnect = false}) async {
+    if (_liveKitConnecting || !mounted || !_presenceStarted) return;
+    _liveKitConnecting = true;
+    try {
+      final credentials = await api.getLiveKitToken(widget.token, widget.roomId);
+      final serverUrl = (credentials['serverUrl'] ?? '').toString();
+      final liveKitToken = (credentials['token'] ?? '').toString();
+      final canPublish = credentials['canPublish'] == true;
+      if (serverUrl.isEmpty || liveKitToken.isEmpty) {
+        throw Exception('LiveKit server details are missing.');
+      }
+
+      final existing = _liveKitRoom;
+      if (existing != null && _liveKitStarted &&
+          !forceReconnect && canPublish == _liveKitCanPublish) {
+        return;
+      }
+      if (existing != null) {
+        _liveKitRoom = null;
+        _liveKitStarted = false;
+        try { await existing.disconnect(); } catch (_) {}
+      }
+
+      final room = Room();
+      await room.connect(serverUrl, liveKitToken);
+      // Everyone enters muted. A new token with publish permission is issued
+      // only after the server confirms an approved room seat.
+      await room.localParticipant?.setMicrophoneEnabled(false);
+      if (!mounted) {
+        await room.disconnect();
+        return;
+      }
+      _liveKitRoom = room;
+      _liveKitCanPublish = canPublish;
+      _liveKitStarted = true;
+      if (microphoneOn) setState(() => microphoneOn = false);
+    } catch (e) {
+      debugPrint('LiveKit connection failed: $e');
+      if (mounted) _roomMessage('Voice connection failed. Please try again.');
+    } finally {
+      _liveKitConnecting = false;
+    }
+  }
+
+  Future<void> _toggleRoomMicrophone() async {
+    final room = _liveKitRoom;
+    if (room == null || !_liveKitStarted) {
+      _roomMessage('Voice is connecting. Please wait.');
+      return;
+    }
+    if (!_liveKitCanPublish) {
+      _roomMessage('Mic use ke liye pehle approved seat lena zaroori hai.');
+      return;
+    }
+    final next = !microphoneOn;
+    try {
+      await room.localParticipant?.setMicrophoneEnabled(next);
+      if (mounted) setState(() => microphoneOn = next);
+    } catch (e) {
+      debugPrint('LiveKit microphone toggle failed: $e');
+      _roomMessage('Microphone could not be changed.');
+    }
+  }
+
+  Future<void> _disconnectLiveKit() async {
+    final room = _liveKitRoom;
+    _liveKitRoom = null;
+    _liveKitStarted = false;
+    _liveKitCanPublish = false;
+    microphoneOn = false;
+    if (room != null) {
+      try {
+        await room.localParticipant?.setMicrophoneEnabled(false);
+        await room.disconnect();
+      } catch (e) {
+        debugPrint('LiveKit disconnect failed: $e');
+      }
+    }
+  }
+
   Future<void> _startPresence() async {
     try {
       await api.startRoomPresence(widget.token, widget.roomId);
@@ -8472,6 +8576,7 @@ class _VoiceRoomScreenState
         return;
       }
       _presenceStarted = true;
+      await _connectLiveKit();
       _presenceHeartbeat?.cancel();
       _presenceHeartbeat = Timer.periodic(const Duration(seconds: 30), (_) async {
         try { await api.heartbeatRoomPresence(widget.token, widget.roomId); } catch (e) { debugPrint('Presence heartbeat failed: $e'); }
@@ -8488,6 +8593,7 @@ class _VoiceRoomScreenState
     _giftOverlayTimer?.cancel();
     _giftAudioPlayer.stop();
     for (final timer in _reactionTimers.values) { timer.cancel(); }
+    await _disconnectLiveKit();
     if (_presenceStarted) {
       _presenceStarted = false;
       try { await api.endRoomPresence(widget.token, widget.roomId); } catch (e) { debugPrint('Room presence end failed: $e'); }
@@ -8503,6 +8609,7 @@ class _VoiceRoomScreenState
     _roomCoinPoll?.cancel();
     _giftOverlayTimer?.cancel();
     _giftAudioPlayer.dispose();
+    _disconnectLiveKit();
     if (_presenceStarted) { api.endRoomPresence(widget.token, widget.roomId).catchError((e) { debugPrint('Room presence cleanup failed: $e'); return <String, dynamic>{}; }); }
     super.dispose();
   }
@@ -8767,6 +8874,7 @@ Future<void> loadRoomMembers() async {
     }
 
     if (mounted) {
+      final hadApprovedSeat = _hasApprovedMicSeat;
       setState(() {
         seatMembers
           ..clear()
@@ -8775,6 +8883,10 @@ Future<void> loadRoomMembers() async {
           ..clear()
           ..addAll(updatedBlocked);
       });
+      final hasApprovedSeatNow = _hasApprovedMicSeat;
+      if (_presenceStarted && hadApprovedSeat != hasApprovedSeatNow) {
+        await _connectLiveKit(forceReconnect: true);
+      }
     }
   } catch (e) {
     debugPrint('Load room members error: $e');
@@ -9813,18 +9925,27 @@ Container(
               x: 455 / 2172,
               y: 545 / 724,
               size: smallHitSize,
-              onTap: () {
-                setState(() => speakerOn = !speakerOn);
-                _roomMessage('Speaker output control requires the room voice/RTC audio service.');
+              onTap: () async {
+                final room = _liveKitRoom;
+                if (room == null || !_liveKitStarted) {
+                  _roomMessage('Voice is connecting. Please wait.');
+                  return;
+                }
+                final next = !speakerOn;
+                try {
+                  await room.setSpeakerOn(next);
+                  if (mounted) setState(() => speakerOn = next);
+                } catch (e) {
+                  debugPrint('LiveKit speaker output toggle failed: $e');
+                  _roomMessage('Speaker output could not be changed.');
+                }
               },
             ),
             hitTarget(
               x: 710 / 2172,
               y: 545 / 724,
               size: smallHitSize,
-              onTap: () {
-                setState(() => microphoneOn = !microphoneOn);
-              },
+              onTap: _toggleRoomMicrophone,
             ),
             hitTarget(x: 970 / 2172, y: 545 / 724, size: smallHitSize, onTap: _openEmojiPicker),
             hitTarget(x: 1220 / 2172, y: 545 / 724, size: smallHitSize, onTap: _showSeatRequests),
