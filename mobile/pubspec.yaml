@@ -16,6 +16,7 @@ dependencies:
   http: ^1.2.2
   shared_preferences: ^2.3.2
   livekit_client: ^2.11.0
+  permission_handler: ^12.0.1
   audioplayers: ^6.6.0
   flutter_svga_easyplayer: ^0.2.0
   video_player: ^2.14.1
