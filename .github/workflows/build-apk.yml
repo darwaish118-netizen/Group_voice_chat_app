@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Android APK and iOS
 
 on:
   workflow_dispatch:
@@ -9,51 +9,65 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-
       - name: Setup Java
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-
       - name: Create Android platform
         working-directory: mobile
         run: flutter create . --platforms=android
-
-      - name: Add Internet permission
+      - name: Add LiveKit Android permissions
         working-directory: mobile
         run: |
-          sed -i '/<manifest /a\    <uses-permission android:name="android.permission.INTERNET"/>' android/app/src/main/AndroidManifest.xml
-
-      # Cache the NDK between workflow runs so it does not need to be downloaded each time.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          permissions = [
+              '    <uses-permission android:name="android.permission.INTERNET" />',
+              '    <uses-permission android:name="android.permission.RECORD_AUDIO" />',
+              '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />',
+              '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />',
+              '    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />',
+              '    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />',
+              '    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />',
+              '    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />',
+          ]
+          start = s.find('<manifest ')
+          pos = s.find('>', start)
+          if start < 0 or pos < 0:
+              raise SystemExit("Android manifest opening tag not found")
+          for item in permissions:
+              name = item.split('"')[1]
+              if name not in s:
+                  s = s[:pos + 1] + '\n' + item + s[pos + 1:]
+                  pos += len(item) + 2
+          p.write_text(s)
+          PY
       - name: Cache Android NDK 28.2.13676358
         uses: actions/cache@v4
         with:
           path: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
           key: ${{ runner.os }}-android-ndk-28.2.13676358-v2
-
       - name: Ensure Android NDK 28.2.13676358
         shell: bash
         run: |
           set -euo pipefail
           NDK_VERSION="28.2.13676358"
           ANDROID_SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
-
           if [ -z "$ANDROID_SDK" ]; then
             echo "ANDROID_SDK_ROOT / ANDROID_HOME is not set" >&2
             exit 1
           fi
-
           SDKMANAGER="$ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then
             SDKMANAGER="$(find "$ANDROID_SDK/cmdline-tools" -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
@@ -62,15 +76,11 @@ jobs:
             echo "Android sdkmanager was not found" >&2
             exit 1
           fi
-
-          # Reuse a complete NDK installation; never uninstall it on every run.
           NDK_DIR="$ANDROID_SDK/ndk/$NDK_VERSION"
           if [ -s "$NDK_DIR/source.properties" ]; then
             echo "NDK $NDK_VERSION is already present; reusing it."
             exit 0
           fi
-
-          # Accept SDK licenses, checking sdkmanager's status rather than yes/SIGPIPE.
           set +e
           yes | "$SDKMANAGER" --licenses
           license_status=${PIPESTATUS[1]}
@@ -79,8 +89,6 @@ jobs:
             echo "sdkmanager --licenses failed with exit code $license_status" >&2
             exit "$license_status"
           fi
-
-          # Remove only an incomplete NDK folder, then retry transient download failures.
           rm -rf "$NDK_DIR"
           for attempt in 1 2 3; do
             echo "Installing Android NDK $NDK_VERSION (attempt $attempt/3)..."
@@ -88,29 +96,21 @@ jobs:
             yes | "$SDKMANAGER" --install "ndk;$NDK_VERSION"
             install_status=${PIPESTATUS[1]}
             set -e
-
             if [ "$install_status" -eq 0 ] && [ -s "$NDK_DIR/source.properties" ]; then
               echo "NDK $NDK_VERSION installed successfully."
               exit 0
             fi
-
             echo "NDK installation attempt $attempt failed (sdkmanager exit: $install_status)." >&2
             rm -rf "$NDK_DIR"
-            if [ "$attempt" -lt 3 ]; then
-              sleep $((attempt * 10))
-            fi
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 10)); fi
           done
-
           echo "Could not install Android NDK $NDK_VERSION after 3 attempts." >&2
           exit 1
-
       - name: Flutter version
         run: flutter --version
-
       - name: Get dependencies
         working-directory: mobile
         run: flutter pub get
-
       - name: Skip crashing lint tasks in third-party Android plugins
         working-directory: mobile
         shell: bash
@@ -123,11 +123,8 @@ jobs:
             echo "Android root Gradle build file not found" >&2
             exit 1
           fi
-
           cat >> "$GRADLE_FILE" <<'GRADLE'
 
-          // Some third-party Android plugin lint detectors crash with NoSuchMethodError
-          // in the current CI Android Lint toolchain. Keep the app module's lint intact.
           subprojects {
               tasks.configureEach {
                   if (project.path != ":app" && name.startsWith("lint")) {
@@ -136,15 +133,60 @@ jobs:
               }
           }
           GRADLE
-
-          echo "Disabled lint tasks only in third-party Android plugin modules: $GRADLE_FILE"
-
       - name: Build APK
         working-directory: mobile
         run: flutter build apk --release
-
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: group-voice-chat-apk
           path: mobile/build/app/outputs/flutter-apk/app-release.apk
+
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Create iOS platform
+        working-directory: mobile
+        run: flutter create . --platforms=ios
+      - name: Configure LiveKit iOS microphone and background audio
+        working-directory: mobile
+        run: |
+          python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+          p = Path("ios/Runner/Info.plist")
+          with p.open("rb") as f:
+              data = plistlib.load(f)
+          data["NSMicrophoneUsageDescription"] = "MINDO uses your microphone when you choose to speak in a voice room."
+          modes = data.get("UIBackgroundModes", [])
+          if "audio" not in modes:
+              modes.append("audio")
+          data["UIBackgroundModes"] = modes
+          with p.open("wb") as f:
+              plistlib.dump(data, f)
+          PY
+          if [ -f ios/Podfile ]; then
+            if grep -q "platform :ios" ios/Podfile; then
+              sed -i '' "s/platform :ios, '.*'/platform :ios, '12.1'/" ios/Podfile
+            else
+              sed -i '' "1s/^/platform :ios, '12.1'\\n/" ios/Podfile
+            fi
+          fi
+      - name: Get dependencies
+        working-directory: mobile
+        run: flutter pub get
+      - name: Build iOS (unsigned)
+        working-directory: mobile
+        run: flutter build ios --release --no-codesign
+      - name: Upload iOS app bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: mindo-ios-runner-app-unsigned
+          path: mobile/build/ios/iphoneos/Runner.app
