@@ -29,29 +29,40 @@ jobs:
         working-directory: mobile
         run: |
           python3 - <<'PY'
+          import xml.etree.ElementTree as ET
           from pathlib import Path
-          p = Path("android/app/src/main/AndroidManifest.xml")
-          s = p.read_text()
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+          tree = ET.parse(manifest)
+          root = tree.getroot()
+          android = "{http://schemas.android.com/apk/res/android}"
           permissions = [
-              '    <uses-permission android:name="android.permission.INTERNET" />',
-              '    <uses-permission android:name="android.permission.RECORD_AUDIO" />',
-              '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />',
-              '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />',
-              '    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />',
-              '    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />',
-              '    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />',
-              '    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />',
+              "android.permission.INTERNET",
+              "android.permission.RECORD_AUDIO",
+              "android.permission.MODIFY_AUDIO_SETTINGS",
+              "android.permission.ACCESS_NETWORK_STATE",
+              "android.permission.CHANGE_NETWORK_STATE",
+              "android.permission.BLUETOOTH",
+              "android.permission.BLUETOOTH_ADMIN",
+              "android.permission.BLUETOOTH_CONNECT",
           ]
-          start = s.find('<manifest ')
-          pos = s.find('>', start)
-          if start < 0 or pos < 0:
-              raise SystemExit("Android manifest opening tag not found")
-          for item in permissions:
-              name = item.split('"')[1]
-              if name not in s:
-                  s = s[:pos + 1] + '\n' + item + s[pos + 1:]
-                  pos += len(item) + 2
-          p.write_text(s)
+          existing = {
+              node.attrib.get(android + "name")
+              for node in root.findall("uses-permission")
+          }
+          for permission in permissions:
+              if permission not in existing:
+                  node = ET.Element("uses-permission")
+                  node.set(android + "name", permission)
+                  if permission in (
+                      "android.permission.BLUETOOTH",
+                      "android.permission.BLUETOOTH_ADMIN",
+                  ):
+                      node.set(android + "maxSdkVersion", "30")
+                  root.insert(0, node)
+          tree.write(manifest, encoding="utf-8", xml_declaration=True)
+          ET.parse(manifest)
           PY
       - name: Cache Android NDK 28.2.13676358
         uses: actions/cache@v4
