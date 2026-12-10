@@ -147,11 +147,26 @@ jobs:
       - name: Build APK
         working-directory: mobile
         run: flutter build apk --release
-      - name: Upload APK
+      - name: Verify Android APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH="${GITHUB_WORKSPACE}/mobile/build/app/outputs/flutter-apk/app-release.apk"
+          if [ ! -s "$APK_PATH" ]; then
+            echo "Android APK was not found or is empty: $APK_PATH" >&2
+            find "${GITHUB_WORKSPACE}/mobile/build" -type f \( -name '*.apk' -o -name '*.aab' -o -name '*.ipa' \) -print || true
+            exit 1
+          fi
+          echo "Verified Android APK:"
+          ls -lh "$APK_PATH"
+          file "$APK_PATH"
+      - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: group-voice-chat-apk
-          path: mobile/build/app/outputs/flutter-apk/app-release.apk
+          name: mindo-android-apk-release
+          path: ${{ github.workspace }}/mobile/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
 
   build-ios:
     runs-on: macos-latest
