@@ -8450,12 +8450,15 @@ class VoiceRoomScreen
 }
 
 class _VoiceRoomScreenState
-    extends State<VoiceRoomScreen> {
+    extends State<VoiceRoomScreen> with SingleTickerProviderStateMixin {
   bool _isRoomFollowed = false;
   bool _roomFollowLoading = false;
   bool microphoneOn = false;
   bool speakerOn = true;
   Room? _liveKitRoom;
+  EventsListener<RoomEvent>? _liveKitEvents;
+  final Set<String> _activeSpeakerIds = <String>{};
+  late final AnimationController _voiceWaveController;
   bool _liveKitConnecting = false;
   bool _liveKitCanPublish = false;
   bool _liveKitStarted = false;
@@ -8544,6 +8547,90 @@ class _VoiceRoomScreenState
     return false;
   }
 
+  void _listenToLiveKitSpeaking(Room room) {
+    _liveKitEvents?.dispose();
+    final listener = room.createListener();
+    _liveKitEvents = listener;
+    listener
+      ..on<ActiveSpeakersChangedEvent>((event) {
+        final ids = event.speakers
+            .map((participant) => participant.identity)
+            .where((identity) => identity.isNotEmpty)
+            .toSet();
+        if (!microphoneOn) {
+          final localIdentity = room.localParticipant?.identity;
+          if (localIdentity != null) ids.remove(localIdentity);
+        }
+        if (!mounted || _activeSpeakerIds.length == ids.length &&
+            _activeSpeakerIds.containsAll(ids)) return;
+        setState(() {
+          _activeSpeakerIds
+            ..clear()
+            ..addAll(ids);
+        });
+      })
+      ..on<TrackSubscribedEvent>((event) async {
+        if (!speakerOn && event.track is RemoteAudioTrack) {
+          try {
+            await event.track.disable();
+          } catch (e) {
+            debugPrint('Mute newly subscribed room audio failed: $e');
+          }
+        }
+      });
+  }
+
+  bool _memberIsSpeaking(Map<String, dynamic> member) {
+    final id = member['id']?.toString() ?? '';
+    if (id.isEmpty || !_activeSpeakerIds.contains(id)) return false;
+    if (id == currentUserId) return microphoneOn;
+    return true;
+  }
+
+  Future<void> _applyLocalSpeakerMute(Room room) async {
+    for (final participant in room.remoteParticipants.values) {
+      for (final publication in participant.audioTrackPublications) {
+        final track = publication.track;
+        if (track is RemoteAudioTrack) {
+          if (speakerOn) {
+            await track.enable();
+          } else {
+            await track.disable();
+          }
+        }
+      }
+    }
+  }
+
+  Future<void> _toggleRoomSpeaker() async {
+    final room = _liveKitRoom;
+    if (room == null || !_liveKitStarted) {
+      _roomMessage('Voice is connecting. Please wait.');
+      return;
+    }
+    final next = !speakerOn;
+    try {
+      // This mutes/unmutes incoming audio only on this device. It does not
+      // change any other participant's audio or microphone.
+      for (final participant in room.remoteParticipants.values) {
+        for (final publication in participant.audioTrackPublications) {
+          final track = publication.track;
+          if (track is RemoteAudioTrack) {
+            if (next) {
+              await track.enable();
+            } else {
+              await track.disable();
+            }
+          }
+        }
+      }
+      if (mounted) setState(() => speakerOn = next);
+    } catch (e) {
+      debugPrint('LiveKit local audio mute toggle failed: $e');
+      _roomMessage('Room audio could not be changed.');
+    }
+  }
+
   Future<void> _connectLiveKit({bool forceReconnect = false}) async {
     if (_liveKitConnecting || !mounted || !_presenceStarted) return;
     _liveKitConnecting = true;
@@ -8605,6 +8692,8 @@ class _VoiceRoomScreenState
       _liveKitCanPublish = canPublish;
       _liveKitStarted = true;
       _liveKitError = null;
+      _listenToLiveKitSpeaking(room);
+      await _applyLocalSpeakerMute(room);
       if (microphoneOn) setState(() => microphoneOn = false);
     } catch (e) {
       final detail = e.toString().replaceFirst('Exception: ', '').trim();
@@ -8668,6 +8757,9 @@ class _VoiceRoomScreenState
     _liveKitRoom = null;
     _liveKitStarted = false;
     _liveKitCanPublish = false;
+    _liveKitEvents?.dispose();
+    _liveKitEvents = null;
+    _activeSpeakerIds.clear();
     microphoneOn = false;
     if (room != null) {
       try {
@@ -8713,6 +8805,7 @@ class _VoiceRoomScreenState
 
   @override
   void dispose() {
+    _voiceWaveController.dispose();
     _presenceHeartbeat?.cancel();
     _reactionPoll?.cancel();
     _giftPoll?.cancel();
@@ -9006,6 +9099,10 @@ Future<void> loadRoomMembers() async {
   @override
   void initState() {
     super.initState();
+    _voiceWaveController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    )..repeat(reverse: true);
     _loadRoomFollowStatus();
     _loadRoomTotalCoins();
     // Refresh the server-authoritative daily room total for every room member.
@@ -9887,6 +9984,44 @@ child: Column(
             clipBehavior: Clip.none,
             alignment: Alignment.center,
             children: [
+              if (_memberIsSpeaking(member))
+                AnimatedBuilder(
+                  animation: _voiceWaveController,
+                  builder: (context, child) => Transform.scale(
+                    scale: 0.98 + (_voiceWaveController.value * 0.02),
+                    child: child,
+                  ),
+                  child: Container(
+                    width: 54,
+                    height: 54,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: const Color(0xFF72F4D0).withOpacity(.62),
+                        width: 1.1,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF72F4D0).withOpacity(.12),
+                          blurRadius: 7,
+                          spreadRadius: 1,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              if (_memberIsSpeaking(member))
+                Container(
+                  width: 51,
+                  height: 51,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: const Color(0xFF72F4D0).withOpacity(.34),
+                      width: 1,
+                    ),
+                  ),
+                ),
               CircleAvatar(
                 radius: 24,
                 backgroundColor: Colors.deepPurple.shade300,
@@ -10031,26 +10166,53 @@ Container(
               fit: BoxFit.contain,
               alignment: Alignment.center,
             ),
+            if (!speakerOn)
+              Positioned(
+                left: width * (455 / 2172) - 11,
+                top: height * (545 / 724) - 11,
+                child: IgnorePointer(
+                  child: Container(
+                    width: 22,
+                    height: 22,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFF28152F),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.volume_off_rounded,
+                      color: Color(0xFFFF6B86),
+                      size: 17,
+                    ),
+                  ),
+                ),
+              ),
+            if (!microphoneOn)
+              Positioned(
+                left: width * (710 / 2172) + 7,
+                top: height * (545 / 724) - 18,
+                child: IgnorePointer(
+                  child: Container(
+                    width: 17,
+                    height: 17,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFD83254),
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: const Icon(
+                      Icons.close_rounded,
+                      color: Colors.white,
+                      size: 13,
+                    ),
+                  ),
+                ),
+              ),
             hitTarget(x: 195 / 2172, y: 545 / 724, size: smallHitSize, onTap: () {}),
             hitTarget(
               x: 455 / 2172,
               y: 545 / 724,
               size: smallHitSize,
-              onTap: () async {
-                final room = _liveKitRoom;
-                if (room == null || !_liveKitStarted) {
-                  _roomMessage('Voice is connecting. Please wait.');
-                  return;
-                }
-                final next = !speakerOn;
-                try {
-                  await room.setSpeakerOn(next);
-                  if (mounted) setState(() => speakerOn = next);
-                } catch (e) {
-                  debugPrint('LiveKit speaker output toggle failed: $e');
-                  _roomMessage('Speaker output could not be changed.');
-                }
-              },
+              onTap: _toggleRoomSpeaker,
             ),
             hitTarget(
               x: 710 / 2172,
