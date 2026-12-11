@@ -10040,7 +10040,8 @@ child: Column(
                     ),
                   ),
                 ),
-            ],
+              ],
+            ),
           );
         }
 
@@ -10164,7 +10165,7 @@ Container(
             // independently of the transparent tap-target coordinates.
             if (!speakerOn)
               Positioned(
-                left: width * (480 / 2172) - 24,
+                left: width * (455 / 2172) - 24,
                 top: height * (545 / 724) - 24,
                 width: 48,
                 height: 48,
@@ -10177,7 +10178,7 @@ Container(
               ),
             if (!microphoneOn)
               Positioned(
-                left: width * (760 / 2172) - 24,
+                left: width * (710 / 2172) - 24,
                 top: height * (545 / 724) - 24,
                 width: 48,
                 height: 48,
