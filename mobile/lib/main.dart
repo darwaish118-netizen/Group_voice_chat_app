@@ -33,6 +33,28 @@ Future<void> main() async {
   runApp(const VoiceChatApp());
 }
 
+/// Request app permissions only after a user has successfully authenticated.
+/// Denying a permission does not block login; dependent features check their
+/// permission again before opening the camera or microphone.
+Future<void> _requestMindoPostLoginPermissions() async {
+  final permissions = <Permission>[
+    Permission.photos,
+    Permission.notification,
+    Permission.locationWhenInUse,
+    Permission.microphone,
+    Permission.camera,
+  ];
+
+  for (final permission in permissions) {
+    try {
+      final status = await permission.request();
+      debugPrint('MINDO permission $permission: $status');
+    } catch (e) {
+      debugPrint('MINDO permission request failed for $permission: $e');
+    }
+  }
+}
+
 class VoiceChatApp extends StatelessWidget {
   const VoiceChatApp({super.key});
 
@@ -811,14 +833,6 @@ class _AuthGateState
 Future<void> checkLogin() async {
   try {
     final prefs = await SharedPreferences.getInstance();
-    final permissionsRequested = prefs.getBool('mindo_initial_permissions_requested') ?? false;
-    if (!permissionsRequested) {
-      await Permission.microphone.request();
-      await Permission.camera.request();
-      await Permission.photos.request();
-      await Permission.locationWhenInUse.request();
-      await prefs.setBool('mindo_initial_permissions_requested', true);
-    }
     final savedToken = prefs.getString('token');
 
     if (!mounted) return;
@@ -829,6 +843,7 @@ Future<void> checkLogin() async {
     });
 
     if (savedToken != null && savedToken.isNotEmpty) {
+      await _requestMindoPostLoginPermissions();
       Future.delayed(
         const Duration(milliseconds: 600),
         () => MindoWelcomeVoice.instance.welcomeBack(),
@@ -965,6 +980,7 @@ class _LoginScreenState
         token,
       );
 
+      await _requestMindoPostLoginPermissions();
       if (!mounted) return;
 
       Navigator.pushReplacement(
@@ -1538,8 +1554,11 @@ class _RegisterScreenState
 
   Future<void> pickProfileImage(ImageSource source) async {
     try {
-      if (source == ImageSource.camera) {
-        final status = await Permission.camera.request();
+      if (source == ImageSource.camera || source == ImageSource.gallery) {
+        final permission = source == ImageSource.camera
+            ? Permission.camera
+            : Permission.photos;
+        final status = await permission.status;
         if (!status.isGranted) {
           showMessage(
             status.isPermanentlyDenied
@@ -1678,6 +1697,7 @@ class _RegisterScreenState
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('token', token);
 
+      await _requestMindoPostLoginPermissions();
       if (!mounted) return;
 
       Navigator.pushAndRemoveUntil(
@@ -7245,8 +7265,8 @@ class _EditProfileScreenState
             SnackBar(
               content: Text(
                 status.isPermanentlyDenied
-                    ? 'Camera permission is disabled. Enable it in app settings to take a photo.'
-                    : 'Allow camera permission to take a profile photo.',
+                    ? 'Photo access is disabled. Enable the required permission in app settings.'
+                    : 'Allow photo access to choose a profile photo.',
               ),
             ),
           );
@@ -9729,10 +9749,19 @@ actions: [
                       ),
                     ),
                     onTap: () {
+                      // Keep a handle to the app's root navigator before the
+                      // room-options bottom sheet is dismissed. The old code
+                      // reused the bottom-sheet BuildContext after popping it,
+                      // which could leave the VoiceRoomScreen route visible.
+                      final roomNavigator = Navigator.of(
+                        context,
+                        rootNavigator: true,
+                      );
                       Navigator.pop(context);
 
                       showDialog(
                         context: context,
+                        useRootNavigator: true,
                         builder: (dialogContext) {
                           return AlertDialog(
                             backgroundColor:
@@ -9758,11 +9787,32 @@ actions: [
                               ),
                               TextButton(
                                 onPressed: () async {
-                                  Navigator.pop(dialogContext);
-                                  try { await api.leaveRoom(widget.token, widget.roomId); }
-                                  catch (e) { debugPrint('Room seat cleanup failed: $e'); }
+                                  // Close the confirmation first, then release
+                                  // the seat/presence and LiveKit connection.
+                                  Navigator.of(
+                                    dialogContext,
+                                    rootNavigator: true,
+                                  ).pop();
+
+                                  try {
+                                    await api.leaveRoom(
+                                      widget.token,
+                                      widget.roomId,
+                                    );
+                                  } catch (e) {
+                                    debugPrint('Room leave request failed: $e');
+                                  }
+
                                   await _endPresence();
-                                  if (mounted) Navigator.of(context).pop();
+
+                                  // Return to Home instead of only popping a
+                                  // nested/modal route and leaving the room UI
+                                  // open with the user's seat already cleared.
+                                  if (mounted) {
+                                    roomNavigator.popUntil(
+                                      (route) => route.isFirst,
+                                    );
+                                  }
                                 },
                                 child: const Text(
                                   'Exit',
@@ -10090,7 +10140,9 @@ child: Column(
         );
       },
     ),
-    const SizedBox(height: 0),
+    // Keep the username below the full speaking-wave diameter.
+    // This reserved gap is constant, so the name never jumps when speaking starts/stops.
+    const SizedBox(height: 16),
     Text(
       (() {
         if (blockedSeatNumbers.contains(index + 1)) return 'Locked';
@@ -10171,8 +10223,8 @@ Container(
                 height: 48,
                 child: const IgnorePointer(
                   child: Center(
-                    child: Icon(Icons.volume_off_rounded, color: Color(0xFFFF6B86), size: 39,
-                      shadows: [Shadow(color: Colors.black87, blurRadius: 5)]),
+                    child: Icon(Icons.volume_off_rounded, color: Colors.white, size: 34,
+                      shadows: [Shadow(color: Colors.black87, blurRadius: 4)]),
                   ),
                 ),
               ),
@@ -10184,8 +10236,8 @@ Container(
                 height: 48,
                 child: const IgnorePointer(
                   child: Center(
-                    child: Icon(Icons.mic_off_rounded, color: Color(0xFFFF6B86), size: 39,
-                      shadows: [Shadow(color: Colors.black87, blurRadius: 5)]),
+                    child: Icon(Icons.mic_off_rounded, color: Colors.white, size: 34,
+                      shadows: [Shadow(color: Colors.black87, blurRadius: 4)]),
                   ),
                 ),
               ),
