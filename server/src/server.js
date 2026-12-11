@@ -2865,6 +2865,24 @@ app.get("/api/rooms/:roomId/members", authMiddleware, async (req, res) => {
       });
     }
 
+    // Room members are all users with fresh room presence, whether seated or listening.
+    // A seated user is counted once; listeners are active members without a seat.
+    const presenceCountsResult = await pool.query(
+      `
+      SELECT
+        COUNT(DISTINCT rp.user_id)::INTEGER AS member_count,
+        COUNT(DISTINCT rp.user_id) FILTER (WHERE rs.user_id IS NOT NULL)::INTEGER AS occupied_member_count,
+        COUNT(DISTINCT rp.user_id) FILTER (WHERE rs.user_id IS NULL)::INTEGER AS listener_count
+      FROM room_presence rp
+      LEFT JOIN room_seats rs
+        ON rs.room_id = rp.room_id AND rs.user_id = rp.user_id
+      WHERE rp.room_id = $1
+        AND rp.last_seen >= NOW() - INTERVAL '90 seconds'
+      `,
+      [req.params.roomId]
+    );
+    const presenceCounts = presenceCountsResult.rows[0] || {};
+
     res.json({
       room: {
         id: room.id,
@@ -2873,6 +2891,9 @@ app.get("/api/rooms/:roomId/members", authMiddleware, async (req, res) => {
         seat_count: Number(room.seat_count),
       },
       seats,
+      memberCount: Number(presenceCounts.member_count || 0),
+      occupiedMemberCount: Number(presenceCounts.occupied_member_count || 0),
+      listenerCount: Number(presenceCounts.listener_count || 0),
       currentUser: { id: req.user.id, role: roleResult.rows[0]?.role || "member" },
     });
   } catch (error) {
