@@ -10278,7 +10278,7 @@ Container(
                 top: height * (545 / 724) - 24,
                 width: 48,
                 height: 48,
-                child: const IgnorePointer(
+                child: IgnorePointer(
                   child: Center(
                     child: Transform.rotate(
                       angle: -0.78539816339,
@@ -10300,7 +10300,7 @@ Container(
                 top: height * (545 / 724) - 24,
                 width: 48,
                 height: 48,
-                child: const IgnorePointer(
+                child: IgnorePointer(
                   child: Center(
                     child: Transform.rotate(
                       angle: -0.78539816339,
