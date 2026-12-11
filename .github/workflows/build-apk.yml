@@ -25,6 +25,30 @@ jobs:
       - name: Create Android platform
         working-directory: mobile
         run: flutter create . --platforms=android
+      - name: Add Maven Central mirror for Gradle plugin resolution
+        working-directory: mobile
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          candidates = [Path("android/settings.gradle"), Path("android/settings.gradle.kts")]
+          settings = next((p for p in candidates if p.exists()), None)
+          if settings is None:
+              raise SystemExit("Android settings.gradle(.kts) was not generated")
+
+          content = settings.read_text()
+          mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
+          if mirror not in content:
+              marker = "repositories {"
+              start = content.find(marker)
+              if start < 0:
+                  raise SystemExit("pluginManagement repositories block was not found")
+              insert_at = start + len(marker)
+              content = content[:insert_at] + "\n        " + mirror + content[insert_at:]
+              settings.write_text(content)
+          print(f"Configured Maven Central mirror in {settings}")
+          PY
       - name: Add LiveKit Android permissions
         working-directory: mobile
         run: |
@@ -38,7 +62,6 @@ jobs:
           root = tree.getroot()
           android = "{http://schemas.android.com/apk/res/android}"
           permissions = [
-              # Core networking and LiveKit voice permissions.
               "android.permission.INTERNET",
               "android.permission.RECORD_AUDIO",
               "android.permission.MODIFY_AUDIO_SETTINGS",
@@ -47,14 +70,6 @@ jobs:
               "android.permission.BLUETOOTH",
               "android.permission.BLUETOOTH_ADMIN",
               "android.permission.BLUETOOTH_CONNECT",
-              # Permissions requested after successful sign-in / registration.
-              "android.permission.CAMERA",
-              "android.permission.ACCESS_COARSE_LOCATION",
-              "android.permission.ACCESS_FINE_LOCATION",
-              "android.permission.POST_NOTIFICATIONS",
-              "android.permission.READ_MEDIA_IMAGES",
-              "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
-              "android.permission.READ_EXTERNAL_STORAGE",
           ]
           existing = {
               node.attrib.get(android + "name")
@@ -69,8 +84,6 @@ jobs:
                       "android.permission.BLUETOOTH_ADMIN",
                   ):
                       node.set(android + "maxSdkVersion", "30")
-                  elif permission == "android.permission.READ_EXTERNAL_STORAGE":
-                      node.set(android + "maxSdkVersion", "32")
                   root.insert(0, node)
           tree.write(manifest, encoding="utf-8", xml_declaration=True)
           ET.parse(manifest)
@@ -157,7 +170,21 @@ jobs:
           GRADLE
       - name: Build APK
         working-directory: mobile
-        run: flutter build apk --release
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            echo "Building release APK (attempt $attempt/3)..."
+            if flutter build apk --release; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Build failed; waiting before retry..."
+              sleep $((attempt * 20))
+            fi
+          done
+          echo "APK build failed after 3 attempts." >&2
+          exit 1
       - name: Verify Android APK
         shell: bash
         run: |
