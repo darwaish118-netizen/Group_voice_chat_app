@@ -811,6 +811,14 @@ class _AuthGateState
 Future<void> checkLogin() async {
   try {
     final prefs = await SharedPreferences.getInstance();
+    final permissionsRequested = prefs.getBool('mindo_initial_permissions_requested') ?? false;
+    if (!permissionsRequested) {
+      await Permission.microphone.request();
+      await Permission.camera.request();
+      await Permission.photos.request();
+      await Permission.locationWhenInUse.request();
+      await prefs.setBool('mindo_initial_permissions_requested', true);
+    }
     final savedToken = prefs.getString('token');
 
     if (!mounted) return;
@@ -8731,7 +8739,7 @@ class _VoiceRoomScreenState
     final next = !microphoneOn;
     try {
       if (next) {
-        final status = await Permission.microphone.request();
+        final status = await Permission.microphone.status;
         if (!status.isGranted) {
           if (status.isPermanentlyDenied) {
             _roomMessage(
@@ -8862,7 +8870,6 @@ Future<void> _leaveSeat(int seatNumber) async {
   try {
     await api.leaveRoomSeat(widget.token, widget.roomId, seatNumber);
     await loadRoomMembers();
-    _roomMessage('You left the seat.');
   } catch (e) {
     _roomMessage(e.toString().replaceFirst('Exception: ', ''));
   }
@@ -9041,7 +9048,6 @@ Future<void> _joinEmptySeat(int seatNumber) async {
   try {
     final result = await api.joinRoomSeat(widget.token, widget.roomId, seatNumber);
     await loadRoomMembers();
-    _roomMessage(result['message']?.toString() ?? 'Seat joined.');
   } catch (e) {
     _roomMessage(e.toString().replaceFirst('Exception: ', ''));
   }
@@ -9751,9 +9757,12 @@ actions: [
                                 child: const Text('Cancel'),
                               ),
                               TextButton(
-                                onPressed: () {
+                                onPressed: () async {
                                   Navigator.pop(dialogContext);
-                                  Navigator.pop(context);
+                                  try { await api.leaveRoom(widget.token, widget.roomId); }
+                                  catch (e) { debugPrint('Room seat cleanup failed: $e'); }
+                                  await _endPresence();
+                                  if (mounted) Navigator.of(context).pop();
                                 },
                                 child: const Text(
                                   'Exit',
@@ -9988,39 +9997,14 @@ child: Column(
                 AnimatedBuilder(
                   animation: _voiceWaveController,
                   builder: (context, child) => Transform.scale(
-                    scale: 0.98 + (_voiceWaveController.value * 0.02),
+                    scale: 1.0 + (_voiceWaveController.value * 0.055),
                     child: child,
                   ),
-                  child: Container(
-                    width: 54,
-                    height: 54,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: const Color(0xFF72F4D0).withOpacity(.62),
-                        width: 1.1,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF72F4D0).withOpacity(.12),
-                          blurRadius: 7,
-                          spreadRadius: 1,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              if (_memberIsSpeaking(member))
-                Container(
-                  width: 51,
-                  height: 51,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: const Color(0xFF72F4D0).withOpacity(.34),
-                      width: 1,
-                    ),
-                  ),
+                  child: Stack(alignment: Alignment.center, children: [
+                    Container(width: 66, height: 66, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0xFFFF4FCB).withOpacity(.86), width: 2), boxShadow: [BoxShadow(color: const Color(0xFFFF4FCB).withOpacity(.24), blurRadius: 12, spreadRadius: 1)])),
+                    Container(width: 60, height: 60, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0xFF45D9FF).withOpacity(.92), width: 1.8), boxShadow: [BoxShadow(color: const Color(0xFF45D9FF).withOpacity(.2), blurRadius: 9)])),
+                    Container(width: 54, height: 54, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0xFFFFD45C).withOpacity(.95), width: 1.6))),
+                  ]),
                 ),
               CircleAvatar(
                 radius: 24,
@@ -10167,46 +10151,11 @@ Container(
               alignment: Alignment.center,
             ),
             if (!speakerOn)
-              Positioned(
-                left: width * (455 / 2172) - 11,
-                top: height * (545 / 724) - 11,
-                child: IgnorePointer(
-                  child: Container(
-                    width: 22,
-                    height: 22,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF28152F),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.volume_off_rounded,
-                      color: Color(0xFFFF6B86),
-                      size: 17,
-                    ),
-                  ),
-                ),
-              ),
+              Positioned(left: width * (455 / 2172) - 17, top: height * (545 / 724) - 17,
+                child: IgnorePointer(child: SizedBox(width: 34, height: 34, child: const Icon(Icons.volume_off_rounded, color: Color(0xFFFF6B86), size: 31, shadows: [Shadow(color: Colors.black87, blurRadius: 5)])))),
             if (!microphoneOn)
-              Positioned(
-                left: width * (710 / 2172) + 7,
-                top: height * (545 / 724) - 18,
-                child: IgnorePointer(
-                  child: Container(
-                    width: 17,
-                    height: 17,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFD83254),
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child: const Icon(
-                      Icons.close_rounded,
-                      color: Colors.white,
-                      size: 13,
-                    ),
-                  ),
-                ),
-              ),
+              Positioned(left: width * (710 / 2172) - 17, top: height * (545 / 724) - 17,
+                child: IgnorePointer(child: SizedBox(width: 34, height: 34, child: const Icon(Icons.mic_off_rounded, color: Color(0xFFFF6B86), size: 31, shadows: [Shadow(color: Colors.black87, blurRadius: 5)])))),
             hitTarget(x: 195 / 2172, y: 545 / 724, size: smallHitSize, onTap: () {}),
             hitTarget(
               x: 455 / 2172,
