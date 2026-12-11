@@ -9989,31 +9989,41 @@ child: Column(
         if (member != null) {
           final avatarUrl = member['avatar_url']?.toString() ?? '';
           final memberId = member['id']?.toString() ?? '';
-          return Stack(
-            clipBehavior: Clip.none,
-            alignment: Alignment.center,
-            children: [
-              if (_memberIsSpeaking(member))
-                AnimatedBuilder(
-                  animation: _voiceWaveController,
-                  builder: (context, child) => Transform.scale(
-                    scale: 1.0 + (_voiceWaveController.value * 0.055),
-                    child: child,
+          // Keep the avatar slot exactly 48x48 at all times. Speaking waves
+          // paint outside that fixed slot, so neither the DP nor its seat/name
+          // can move when the speaking state changes.
+          return SizedBox(
+            width: 48,
+            height: 48,
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.center,
+              children: [
+                if (_memberIsSpeaking(member))
+                  AnimatedBuilder(
+                    animation: _voiceWaveController,
+                    builder: (context, child) => Opacity(
+                      opacity: 0.72 + (_voiceWaveController.value * 0.28),
+                      child: child,
+                    ),
+                    child: SizedBox(
+                      width: 48,
+                      height: 48,
+                      child: Stack(clipBehavior: Clip.none, children: [
+                      Positioned(left: -12, top: -12, child: Container(width: 72, height: 72, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0xFFFF4FCB), width: 2.2), boxShadow: [BoxShadow(color: const Color(0xFFFF4FCB).withOpacity(.32), blurRadius: 13, spreadRadius: 1)]))),
+                      Positioned(left: -8, top: -8, child: Container(width: 64, height: 64, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0xFF45D9FF), width: 2), boxShadow: [BoxShadow(color: const Color(0xFF45D9FF).withOpacity(.28), blurRadius: 10)]))),
+                      Positioned(left: -4, top: -4, child: Container(width: 56, height: 56, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0xFFFFD45C), width: 1.8)))),
+                      ]),
+                    ),
                   ),
-                  child: Stack(alignment: Alignment.center, children: [
-                    Container(width: 66, height: 66, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0xFFFF4FCB).withOpacity(.86), width: 2), boxShadow: [BoxShadow(color: const Color(0xFFFF4FCB).withOpacity(.24), blurRadius: 12, spreadRadius: 1)])),
-                    Container(width: 60, height: 60, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0xFF45D9FF).withOpacity(.92), width: 1.8), boxShadow: [BoxShadow(color: const Color(0xFF45D9FF).withOpacity(.2), blurRadius: 9)])),
-                    Container(width: 54, height: 54, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0xFFFFD45C).withOpacity(.95), width: 1.6))),
-                  ]),
+                CircleAvatar(
+                  radius: 24,
+                  backgroundColor: Colors.deepPurple.shade300,
+                  backgroundImage: avatarUrl.isNotEmpty ? NetworkImage(avatarUrl) : null,
+                  child: avatarUrl.isEmpty
+                      ? const Icon(Icons.person, color: Colors.white, size: 32)
+                      : null,
                 ),
-              CircleAvatar(
-                radius: 24,
-                backgroundColor: Colors.deepPurple.shade300,
-                backgroundImage: avatarUrl.isNotEmpty ? NetworkImage(avatarUrl) : null,
-                child: avatarUrl.isEmpty
-                    ? const Icon(Icons.person, color: Colors.white, size: 32)
-                    : null,
-              ),
               if (memberId.isNotEmpty && _activeReactions[memberId] != null)
                 Positioned(
                   top: -34,
@@ -10150,12 +10160,34 @@ Container(
               fit: BoxFit.contain,
               alignment: Alignment.center,
             ),
+            // OFF-state glyphs are centered on the visible speaker/mic artwork,
+            // independently of the transparent tap-target coordinates.
             if (!speakerOn)
-              Positioned(left: width * (455 / 2172) - 17, top: height * (545 / 724) - 17,
-                child: IgnorePointer(child: SizedBox(width: 34, height: 34, child: const Icon(Icons.volume_off_rounded, color: Color(0xFFFF6B86), size: 31, shadows: [Shadow(color: Colors.black87, blurRadius: 5)])))),
+              Positioned(
+                left: width * (480 / 2172) - 24,
+                top: height * (545 / 724) - 24,
+                width: 48,
+                height: 48,
+                child: const IgnorePointer(
+                  child: Center(
+                    child: Icon(Icons.volume_off_rounded, color: Color(0xFFFF6B86), size: 39,
+                      shadows: [Shadow(color: Colors.black87, blurRadius: 5)]),
+                  ),
+                ),
+              ),
             if (!microphoneOn)
-              Positioned(left: width * (710 / 2172) - 17, top: height * (545 / 724) - 17,
-                child: IgnorePointer(child: SizedBox(width: 34, height: 34, child: const Icon(Icons.mic_off_rounded, color: Color(0xFFFF6B86), size: 31, shadows: [Shadow(color: Colors.black87, blurRadius: 5)])))),
+              Positioned(
+                left: width * (760 / 2172) - 24,
+                top: height * (545 / 724) - 24,
+                width: 48,
+                height: 48,
+                child: const IgnorePointer(
+                  child: Center(
+                    child: Icon(Icons.mic_off_rounded, color: Color(0xFFFF6B86), size: 39,
+                      shadows: [Shadow(color: Colors.black87, blurRadius: 5)]),
+                  ),
+                ),
+              ),
             hitTarget(x: 195 / 2172, y: 545 / 724, size: smallHitSize, onTap: () {}),
             hitTarget(
               x: 455 / 2172,
