@@ -8847,6 +8847,9 @@ class _VoiceRoomScreenState
   }
 
 final Map<int, Map<String, dynamic>> seatMembers = {};
+int roomMemberCount = 0;
+int roomListenerCount = 0;
+int roomOccupiedMemberCount = 0;
 final Set<int> blockedSeatNumbers = <int>{};
 String currentRoomRole = 'member';
 String? currentUserId;
@@ -9081,6 +9084,9 @@ Future<void> loadRoomMembers() async {
     );
 
     final List<dynamic> seats = result['seats'] ?? [];
+    final int updatedRoomMemberCount = int.tryParse('${result['memberCount'] ?? result['member_count'] ?? 0}') ?? 0;
+    final int updatedRoomListenerCount = int.tryParse('${result['listenerCount'] ?? result['listener_count'] ?? 0}') ?? 0;
+    final int updatedRoomOccupiedCount = int.tryParse('${result['occupiedMemberCount'] ?? result['occupied_member_count'] ?? 0}') ?? 0;
     final currentUser = result['currentUser'] ?? result['current_user'];
     if (currentUser is Map) {
       currentRoomRole = (currentUser['role'] ?? 'member').toString().toLowerCase();
@@ -9112,6 +9118,9 @@ Future<void> loadRoomMembers() async {
         blockedSeatNumbers
           ..clear()
           ..addAll(updatedBlocked);
+        roomMemberCount = updatedRoomMemberCount;
+        roomListenerCount = updatedRoomListenerCount;
+        roomOccupiedMemberCount = updatedRoomOccupiedCount;
       });
       final hasApprovedSeatNow = _hasApprovedMicSeat;
       if (_presenceStarted && hadApprovedSeat != hasApprovedSeatNow) {
@@ -9991,7 +10000,7 @@ actions: [
                               minHeight: 16,
                             ),
                             child: Text(
-                              '${seatMembers.length}',
+                              '$roomMemberCount',
                               textAlign: TextAlign.center,
                               style: const TextStyle(
                                 color: Color(0xFF211A35),
@@ -10052,17 +10061,65 @@ child: Column(
                 if (_memberIsSpeaking(member))
                   AnimatedBuilder(
                     animation: _voiceWaveController,
-                    builder: (context, child) => Opacity(
-                      opacity: 0.72 + (_voiceWaveController.value * 0.28),
-                      child: child,
+                    builder: (context, child) => Transform.scale(
+                      scale: 0.96 + (_voiceWaveController.value * 0.08),
+                      child: Opacity(
+                        opacity: 0.72 + (_voiceWaveController.value * 0.28),
+                        child: child,
+                      ),
                     ),
                     child: SizedBox(
                       width: 48,
                       height: 48,
                       child: Stack(clipBehavior: Clip.none, children: [
-                      Positioned(left: -12, top: -12, child: Container(width: 72, height: 72, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0xFFFF4FCB), width: 2.2), boxShadow: [BoxShadow(color: const Color(0xFFFF4FCB).withOpacity(.32), blurRadius: 13, spreadRadius: 1)]))),
-                      Positioned(left: -8, top: -8, child: Container(width: 64, height: 64, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0xFF45D9FF), width: 2), boxShadow: [BoxShadow(color: const Color(0xFF45D9FF).withOpacity(.28), blurRadius: 10)]))),
-                      Positioned(left: -4, top: -4, child: Container(width: 56, height: 56, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: const Color(0xFFFFD45C), width: 1.8)))),
+                          // Enlarged 3-ring neon speaking effect, painted outside
+                          // the fixed 48px avatar slot (DP and seat layout do not move).
+                          Positioned(
+                            left: -19,
+                            top: -19,
+                            child: Container(
+                              width: 86,
+                              height: 86,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(color: const Color(0xFFFF4FCB), width: 2.6),
+                                boxShadow: [
+                                  BoxShadow(color: const Color(0xFFFF4FCB).withOpacity(.38), blurRadius: 16, spreadRadius: 1),
+                                  BoxShadow(color: const Color(0xFF8B45FF).withOpacity(.20), blurRadius: 22),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            left: -13,
+                            top: -13,
+                            child: Container(
+                              width: 74,
+                              height: 74,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(color: const Color(0xFF45D9FF), width: 2.3),
+                                boxShadow: [
+                                  BoxShadow(color: const Color(0xFF45D9FF).withOpacity(.34), blurRadius: 13),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            left: -7,
+                            top: -7,
+                            child: Container(
+                              width: 62,
+                              height: 62,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(color: const Color(0xFFFFD45C), width: 2),
+                                boxShadow: [
+                                  BoxShadow(color: const Color(0xFFFFD45C).withOpacity(.24), blurRadius: 9),
+                                ],
+                              ),
+                            ),
+                          ),
                       ]),
                     ),
                   ),
@@ -10142,7 +10199,7 @@ child: Column(
     ),
     // Keep the username below the full speaking-wave diameter.
     // This reserved gap is constant, so the name never jumps when speaking starts/stops.
-    const SizedBox(height: 16),
+    const SizedBox(height: 24),
     Text(
       (() {
         if (blockedSeatNumbers.contains(index + 1)) return 'Locked';
@@ -10223,8 +10280,17 @@ Container(
                 height: 48,
                 child: const IgnorePointer(
                   child: Center(
-                    child: Icon(Icons.volume_off_rounded, color: Colors.white, size: 34,
-                      shadows: [Shadow(color: Colors.black87, blurRadius: 4)]),
+                    child: Transform.rotate(
+                      angle: -0.78539816339,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          boxShadow: [BoxShadow(color: Colors.black87, blurRadius: 4)],
+                          borderRadius: BorderRadius.all(Radius.circular(2)),
+                        ),
+                        child: SizedBox(width: 38, height: 3.2),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -10236,8 +10302,17 @@ Container(
                 height: 48,
                 child: const IgnorePointer(
                   child: Center(
-                    child: Icon(Icons.mic_off_rounded, color: Colors.white, size: 34,
-                      shadows: [Shadow(color: Colors.black87, blurRadius: 4)]),
+                    child: Transform.rotate(
+                      angle: -0.78539816339,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          boxShadow: [BoxShadow(color: Colors.black87, blurRadius: 4)],
+                          borderRadius: BorderRadius.all(Radius.circular(2)),
+                        ),
+                        child: SizedBox(width: 38, height: 3.2),
+                      ),
+                    ),
                   ),
                 ),
               ),
