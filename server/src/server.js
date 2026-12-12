@@ -2883,6 +2883,30 @@ app.get("/api/rooms/:roomId/members", authMiddleware, async (req, res) => {
     );
     const presenceCounts = presenceCountsResult.rows[0] || {};
 
+    // Return every currently present room user, not only users occupying seats.
+    // A listener has a null seat_number; a seated member has their seat number.
+    const presenceMembersResult = await pool.query(
+      `
+      SELECT
+        u.id,
+        u.public_uid,
+        u.username,
+        u.display_name,
+        u.avatar_url,
+        u.signature,
+        u.level,
+        rs.seat_number
+      FROM room_presence rp
+      JOIN users u ON u.id = rp.user_id
+      LEFT JOIN room_seats rs
+        ON rs.room_id = rp.room_id AND rs.user_id = rp.user_id
+      WHERE rp.room_id = $1
+        AND rp.last_seen >= NOW() - INTERVAL '90 seconds'
+      ORDER BY (rs.seat_number IS NULL) ASC, rs.seat_number ASC, u.username ASC
+      `,
+      [req.params.roomId]
+    );
+
     res.json({
       room: {
         id: room.id,
@@ -2891,6 +2915,16 @@ app.get("/api/rooms/:roomId/members", authMiddleware, async (req, res) => {
         seat_count: Number(room.seat_count),
       },
       seats,
+      members: presenceMembersResult.rows.map((row) => ({
+        id: row.id,
+        public_uid: row.public_uid,
+        username: row.username,
+        display_name: row.display_name,
+        avatar_url: row.avatar_url,
+        signature: row.signature,
+        level: row.level,
+        seat_number: row.seat_number == null ? null : Number(row.seat_number),
+      })),
       memberCount: Number(presenceCounts.member_count || 0),
       occupiedMemberCount: Number(presenceCounts.occupied_member_count || 0),
       listenerCount: Number(presenceCounts.listener_count || 0),
