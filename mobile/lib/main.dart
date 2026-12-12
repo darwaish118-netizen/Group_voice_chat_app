@@ -33,25 +33,55 @@ Future<void> main() async {
   runApp(const VoiceChatApp());
 }
 
-/// Request app permissions only after a user has successfully authenticated.
-/// Denying a permission does not block login; dependent features check their
-/// permission again before opening the camera or microphone.
-Future<void> _requestMindoPostLoginPermissions() async {
+/// Ask for the permissions MINDO uses during account creation.
+/// A denied permission does not prevent account creation; users can enable it
+/// later from Android/iOS Settings.
+Future<void> _requestMindoAccountPermissions(BuildContext context) async {
   final permissions = <Permission>[
-    Permission.photos,
-    Permission.notification,
-    Permission.locationWhenInUse,
-    Permission.microphone,
     Permission.camera,
+    Permission.photos,
+    Permission.microphone,
+    Permission.locationWhenInUse,
+    Permission.notification,
+    if (Platform.isAndroid) Permission.bluetoothConnect,
   ];
 
+  final denied = <String>[];
   for (final permission in permissions) {
     try {
       final status = await permission.request();
-      debugPrint('MINDO permission $permission: $status');
+      debugPrint('MINDO account permission $permission: $status');
+      if (!status.isGranted && !status.isLimited) {
+        denied.add(permission.toString().split('.').last);
+      }
     } catch (e) {
       debugPrint('MINDO permission request failed for $permission: $e');
+      denied.add(permission.toString().split('.').last);
     }
+  }
+
+  if (denied.isNotEmpty && context.mounted) {
+    final openSettings = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Permissions needed'),
+        content: Text(
+          'Some permissions were not allowed: ${denied.join(', ')}.\n'
+          'You can enable them in Settings. You may also continue and enable them later.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Continue'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Open Settings'),
+          ),
+        ],
+      ),
+    );
+    if (openSettings == true) await openAppSettings();
   }
 }
 
@@ -843,7 +873,6 @@ Future<void> checkLogin() async {
     });
 
     if (savedToken != null && savedToken.isNotEmpty) {
-      await _requestMindoPostLoginPermissions();
       Future.delayed(
         const Duration(milliseconds: 600),
         () => MindoWelcomeVoice.instance.welcomeBack(),
@@ -980,7 +1009,6 @@ class _LoginScreenState
         token,
       );
 
-      await _requestMindoPostLoginPermissions();
       if (!mounted) return;
 
       Navigator.pushReplacement(
@@ -1554,19 +1582,34 @@ class _RegisterScreenState
 
   Future<void> pickProfileImage(ImageSource source) async {
     try {
-      if (source == ImageSource.camera || source == ImageSource.gallery) {
-        final permission = source == ImageSource.camera
-            ? Permission.camera
-            : Permission.photos;
-        final status = await permission.status;
+      // The system photo picker does not require broad gallery/storage access.
+      // Only request runtime permission when the user chooses the camera.
+      if (source == ImageSource.camera) {
+        final status = await Permission.camera.request();
         if (!status.isGranted) {
-          showMessage(
-            status.isPermanentlyDenied
-                ? 'Camera permission is disabled. Enable it in app settings to take a photo.'
-                : 'Allow camera permission to take a profile photo.',
-          );
-          if (status.isPermanentlyDenied) {
-            await openAppSettings();
+          if (status.isPermanentlyDenied || status.isRestricted) {
+            final openSettings = await showDialog<bool>(
+              context: context,
+              builder: (dialogContext) => AlertDialog(
+                title: const Text('Camera permission required'),
+                content: const Text(
+                  'Allow camera access in app settings to take a profile photo.',
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext, false),
+                    child: const Text('Cancel'),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext, true),
+                    child: const Text('Open Settings'),
+                  ),
+                ],
+              ),
+            );
+            if (openSettings == true) await openAppSettings();
+          } else {
+            showMessage('Camera permission is needed to take a profile photo.');
           }
           return;
         }
@@ -1648,6 +1691,11 @@ class _RegisterScreenState
       return;
     }
 
+    // Request all app permissions as part of account creation, before
+    // sending the registration request.
+    await _requestMindoAccountPermissions(context);
+    if (!mounted) return;
+
     setState(() {
       loading = true;
     });
@@ -1697,7 +1745,6 @@ class _RegisterScreenState
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('token', token);
 
-      await _requestMindoPostLoginPermissions();
       if (!mounted) return;
 
       Navigator.pushAndRemoveUntil(
@@ -10274,44 +10321,34 @@ Container(
             // independently of the transparent tap-target coordinates.
             if (!speakerOn)
               Positioned(
-                left: width * (455 / 2172) - 24,
-                top: height * (545 / 724) - 24,
-                width: 48,
-                height: 48,
-                child: IgnorePointer(
+                left: width * (455 / 2172) + 10,
+                top: height * (545 / 724) - 19,
+                width: 24,
+                height: 24,
+                child: const IgnorePointer(
                   child: Center(
-                    child: Transform.rotate(
-                      angle: -0.78539816339,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          boxShadow: [BoxShadow(color: Colors.black87, blurRadius: 4)],
-                          borderRadius: BorderRadius.all(Radius.circular(2)),
-                        ),
-                        child: SizedBox(width: 38, height: 3.2),
-                      ),
+                    child: Icon(
+                      Icons.close_rounded,
+                      color: Colors.white,
+                      size: 18,
+                      shadows: [Shadow(color: Colors.black87, blurRadius: 5)],
                     ),
                   ),
                 ),
               ),
             if (!microphoneOn)
               Positioned(
-                left: width * (710 / 2172) - 24,
-                top: height * (545 / 724) - 24,
-                width: 48,
-                height: 48,
-                child: IgnorePointer(
+                left: width * (710 / 2172) + 10,
+                top: height * (545 / 724) - 19,
+                width: 24,
+                height: 24,
+                child: const IgnorePointer(
                   child: Center(
-                    child: Transform.rotate(
-                      angle: -0.78539816339,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          boxShadow: [BoxShadow(color: Colors.black87, blurRadius: 4)],
-                          borderRadius: BorderRadius.all(Radius.circular(2)),
-                        ),
-                        child: SizedBox(width: 38, height: 3.2),
-                      ),
+                    child: Icon(
+                      Icons.close_rounded,
+                      color: Colors.white,
+                      size: 18,
+                      shadows: [Shadow(color: Colors.black87, blurRadius: 5)],
                     ),
                   ),
                 ),
@@ -11565,6 +11602,8 @@ class _RoomMembersScreenState extends State<RoomMembersScreen> {
   bool _loading = true;
   String? _error;
   List<Map<String, dynamic>> _members = [];
+  int _occupiedCount = 0;
+  int _listenerCount = 0;
 
   @override
   void initState() {
@@ -11582,10 +11621,19 @@ class _RoomMembersScreenState extends State<RoomMembersScreen> {
 
     try {
       final result = await api.getRoomMembers(widget.token, widget.roomId);
+      final rawMembers = result['members'];
       final rawSeats = result['seats'];
       final members = <Map<String, dynamic>>[];
 
-      if (rawSeats is List) {
+      // The server's presence list includes seated users and listeners.
+      if (rawMembers is List) {
+        for (final rawMember in rawMembers) {
+          if (rawMember is Map) {
+            members.add(Map<String, dynamic>.from(rawMember));
+          }
+        }
+      } else if (rawSeats is List) {
+        // Backward-compatible fallback while an older server is deployed.
         for (final rawSeat in rawSeats) {
           if (rawSeat is! Map) continue;
           final user = rawSeat['user'];
@@ -11601,12 +11649,22 @@ class _RoomMembersScreenState extends State<RoomMembersScreen> {
       members.sort((a, b) {
         final aSeat = int.tryParse('${a['seat_number']}') ?? 0;
         final bSeat = int.tryParse('${b['seat_number']}') ?? 0;
+        if (aSeat == 0 && bSeat != 0) return 1;
+        if (bSeat == 0 && aSeat != 0) return -1;
         return aSeat.compareTo(bSeat);
       });
+      final occupiedCount = int.tryParse(
+            '${result['occupiedMemberCount'] ?? result['occupied_member_count'] ?? members.where((m) => m['seat_number'] != null).length}',
+          ) ?? 0;
+      final listenerCount = int.tryParse(
+            '${result['listenerCount'] ?? result['listener_count'] ?? members.where((m) => m['seat_number'] == null).length}',
+          ) ?? 0;
 
       if (!mounted) return;
       setState(() {
         _members = members;
+        _occupiedCount = occupiedCount;
+        _listenerCount = listenerCount;
         _loading = false;
       });
     } catch (e) {
@@ -11624,6 +11682,28 @@ class _RoomMembersScreenState extends State<RoomMembersScreen> {
     final username = user['username']?.toString().trim() ?? '';
     if (username.isNotEmpty) return username;
     return 'MINDO Member';
+  }
+
+  Widget _memberCountItem(String label, int count, IconData icon, Color color) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, color: color, size: 21),
+        const SizedBox(height: 5),
+        Text(
+          '$count',
+          style: TextStyle(color: color, fontSize: 20, fontWeight: FontWeight.w900),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: Colors.white70, fontSize: 9, fontWeight: FontWeight.w700),
+        ),
+      ],
+    );
   }
 
   @override
@@ -11655,7 +11735,7 @@ class _RoomMembersScreenState extends State<RoomMembersScreen> {
           Container(
             width: double.infinity,
             margin: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-            padding: const EdgeInsets.all(15),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
                 colors: [Color(0xFF4B286E), Color(0xFF291B43)],
@@ -11665,25 +11745,11 @@ class _RoomMembersScreenState extends State<RoomMembersScreen> {
             ),
             child: Row(
               children: [
-                const Icon(Icons.groups_rounded, color: gold, size: 30),
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Text(
-                    'Currently Sitting in Room',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                Text(
-                  '${_members.length}',
-                  style: const TextStyle(
-                    color: gold,
-                    fontSize: 23,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
+                Expanded(child: _memberCountItem('ROOM MEMBERS', _members.length, Icons.groups_rounded, gold)),
+                Container(width: 1, height: 42, color: Colors.white24),
+                Expanded(child: _memberCountItem('OCCUPIED', _occupiedCount, Icons.mic_rounded, gold)),
+                Container(width: 1, height: 42, color: Colors.white24),
+                Expanded(child: _memberCountItem('LISTENERS', _listenerCount, Icons.headphones_rounded, gold)),
               ],
             ),
           ),
@@ -11719,7 +11785,7 @@ class _RoomMembersScreenState extends State<RoomMembersScreen> {
                     : _members.isEmpty
                         ? const Center(
                             child: Text(
-                              'No members are sitting in this room yet.',
+                              'No active members are in this room yet.',
                               style: TextStyle(color: Colors.white70),
                             ),
                           )
@@ -11736,7 +11802,8 @@ class _RoomMembersScreenState extends State<RoomMembersScreen> {
                               itemBuilder: (context, index) {
                                 final member = _members[index];
                                 final avatar = member['avatar_url']?.toString() ?? '';
-                                final seat = member['seat_number']?.toString() ?? '-';
+                                final seatNumber = int.tryParse('${member['seat_number']}');
+                                final seat = seatNumber?.toString();
                                 final publicUid = member['public_uid']?.toString() ?? '';
 
                                 return ListTile(
@@ -11757,10 +11824,10 @@ class _RoomMembersScreenState extends State<RoomMembersScreen> {
                                     ),
                                   ),
                                   subtitle: Text(
-                                    publicUid.isEmpty ? 'Seat $seat' : 'ID: $publicUid  •  Seat $seat',
+                                    '${publicUid.isEmpty ? '' : 'ID: $publicUid  •  '}${seat == null ? 'Listener' : 'Seat $seat'}',
                                     style: const TextStyle(color: Colors.white60, fontSize: 12),
                                   ),
-                                  trailing: const Icon(Icons.mic_rounded, color: gold),
+                                  trailing: Icon(seat == null ? Icons.headphones_rounded : Icons.mic_rounded, color: gold),
                                 );
                               },
                             ),
