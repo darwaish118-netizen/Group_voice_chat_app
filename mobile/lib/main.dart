@@ -8799,8 +8799,24 @@ class _VoiceRoomScreenState
       }
     }
     if (!_liveKitCanPublish) {
-      _roomMessage('Mic use ke liye pehle approved seat lena zaroori hai.');
-      return;
+      // Refresh the seat list first. The seat can already be approved on the
+      // server while this device still holds a listener-only LiveKit token.
+      await loadRoomMembers();
+      if (!_hasApprovedMicSeat) {
+        _roomMessage('Mic use ke liye pehle approved seat lena zaroori hai.');
+        return;
+      }
+
+      // A seated participant needs a fresh LiveKit grant with canPublish=true.
+      await _connectLiveKit(forceReconnect: true);
+      room = _liveKitRoom;
+      if (room == null || !_liveKitStarted || !_liveKitCanPublish) {
+        _roomMessage(
+          _liveKitError ??
+              'Your seat is approved. Voice permission is syncing; please try again in a moment.',
+        );
+        return;
+      }
     }
 
     final next = !microphoneOn;
@@ -9157,7 +9173,6 @@ Future<void> loadRoomMembers() async {
     }
 
     if (mounted) {
-      final hadApprovedSeat = _hasApprovedMicSeat;
       setState(() {
         seatMembers
           ..clear()
@@ -9170,7 +9185,11 @@ Future<void> loadRoomMembers() async {
         roomOccupiedMemberCount = updatedRoomOccupiedCount;
       });
       final hasApprovedSeatNow = _hasApprovedMicSeat;
-      if (_presenceStarted && hadApprovedSeat != hasApprovedSeatNow) {
+      // Keep the server-issued LiveKit publish grant in sync with the actual
+      // approved seat. Compare against the current token grant, not only the
+      // previous seat state: a seat may be approved while an earlier token
+      // connection is still in progress, and that first reconnect can be skipped.
+      if (_presenceStarted && hasApprovedSeatNow != _liveKitCanPublish) {
         await _connectLiveKit(forceReconnect: true);
       }
     }
