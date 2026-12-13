@@ -8680,7 +8680,7 @@ class _VoiceRoomScreenState
   Future<void> _toggleRoomSpeaker() async {
     final room = _liveKitRoom;
     if (room == null || !_liveKitStarted) {
-      _roomMessage('Voice is connecting. Please wait.');
+      // Do not show transient connection popups; connection starts on room entry.
       return;
     }
     final next = !speakerOn;
@@ -8748,10 +8748,16 @@ class _VoiceRoomScreenState
         await room
             .connect(serverUrl, liveKitToken)
             .timeout(const Duration(seconds: 20));
-        // Everyone enters muted. Server-issued permission controls publishing.
-        await room.localParticipant
-            ?.setMicrophoneEnabled(false)
-            .timeout(const Duration(seconds: 10));
+        // Listeners enter with their microphone enabled. A participant who
+        // already occupies a seat enters muted and can unmute manually.
+        final startMuted = _hasApprovedMicSeat;
+        final micPermission = await Permission.microphone.status;
+        final startMicEnabled = !startMuted && micPermission.isGranted;
+        if (startMicEnabled) {
+          await room.localParticipant
+              ?.setMicrophoneEnabled(true)
+              .timeout(const Duration(seconds: 10));
+        }
       } catch (_) {
         try {
           await room.disconnect();
@@ -8769,13 +8775,13 @@ class _VoiceRoomScreenState
       _liveKitError = null;
       _listenToLiveKitSpeaking(room);
       await _applyLocalSpeakerMute(room);
-      if (microphoneOn) setState(() => microphoneOn = false);
+      setState(() => microphoneOn = startMicEnabled);
     } catch (e) {
       final detail = e.toString().replaceFirst('Exception: ', '').trim();
       debugPrint('LiveKit connection failed: $detail');
       if (mounted) {
         setState(() => _liveKitError = detail);
-        _roomMessage('Voice connection failed: $detail');
+        // Keep the failure in diagnostics/state without interrupting the room UI.
       }
     } finally {
       _liveKitConnecting = false;
@@ -8785,10 +8791,7 @@ class _VoiceRoomScreenState
   Future<void> _toggleRoomMicrophone() async {
     var room = _liveKitRoom;
     if (room == null || !_liveKitStarted) {
-      if (_liveKitConnecting) {
-        _roomMessage('Voice is connecting. Please wait.');
-        return;
-      }
+      if (_liveKitConnecting) return;
       await _connectLiveKit();
       room = _liveKitRoom;
       if (room == null || !_liveKitStarted) {
@@ -8798,26 +8801,7 @@ class _VoiceRoomScreenState
         return;
       }
     }
-    if (!_liveKitCanPublish) {
-      // Refresh the seat list first. The seat can already be approved on the
-      // server while this device still holds a listener-only LiveKit token.
-      await loadRoomMembers();
-      if (!_hasApprovedMicSeat) {
-        _roomMessage('Mic use ke liye pehle approved seat lena zaroori hai.');
-        return;
-      }
 
-      // A seated participant needs a fresh LiveKit grant with canPublish=true.
-      await _connectLiveKit(forceReconnect: true);
-      room = _liveKitRoom;
-      if (room == null || !_liveKitStarted || !_liveKitCanPublish) {
-        _roomMessage(
-          _liveKitError ??
-              'Your seat is approved. Voice permission is syncing; please try again in a moment.',
-        );
-        return;
-      }
-    }
 
     final next = !microphoneOn;
     try {
@@ -9185,6 +9169,15 @@ Future<void> loadRoomMembers() async {
         roomOccupiedMemberCount = updatedRoomOccupiedCount;
       });
       final hasApprovedSeatNow = _hasApprovedMicSeat;
+      // Sitting down starts muted; the user explicitly unmutes with the mic button.
+      if (hasApprovedSeatNow && microphoneOn && _liveKitRoom != null) {
+        try {
+          await _liveKitRoom!.localParticipant?.setMicrophoneEnabled(false);
+          if (mounted) setState(() => microphoneOn = false);
+        } catch (e) {
+          debugPrint('Mute mic after taking seat failed: $e');
+        }
+      }
       // Keep the server-issued LiveKit publish grant in sync with the actual
       // approved seat. Compare against the current token grant, not only the
       // previous seat state: a seat may be approved while an earlier token
@@ -10340,15 +10333,15 @@ Container(
             // independently of the transparent tap-target coordinates.
             if (!speakerOn)
               Positioned(
-                left: width * (455 / 2172) + 10,
-                top: height * (545 / 724) - 19,
+                left: width * (455 / 2172) - 12,
+                top: height * (545 / 724) - 12,
                 width: 24,
                 height: 24,
                 child: const IgnorePointer(
                   child: Center(
                     child: Icon(
                       Icons.close_rounded,
-                      color: Colors.white,
+                      color: const Color(0xFFFF3030),
                       size: 18,
                       shadows: [Shadow(color: Colors.black87, blurRadius: 5)],
                     ),
@@ -10357,15 +10350,15 @@ Container(
               ),
             if (!microphoneOn)
               Positioned(
-                left: width * (710 / 2172) + 10,
-                top: height * (545 / 724) - 19,
+                left: width * (710 / 2172) - 12,
+                top: height * (545 / 724) - 12,
                 width: 24,
                 height: 24,
                 child: const IgnorePointer(
                   child: Center(
                     child: Icon(
                       Icons.close_rounded,
-                      color: Colors.white,
+                      color: const Color(0xFFFF3030),
                       size: 18,
                       shadows: [Shadow(color: Colors.black87, blurRadius: 5)],
                     ),
