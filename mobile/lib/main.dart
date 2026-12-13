@@ -8529,6 +8529,7 @@ class _VoiceRoomScreenState
   bool _isRoomFollowed = false;
   bool _roomFollowLoading = false;
   bool microphoneOn = false;
+  bool _startMicEnabled = false;
   bool speakerOn = true;
   Room? _liveKitRoom;
   EventsListener<RoomEvent>? _liveKitEvents;
@@ -8752,8 +8753,8 @@ class _VoiceRoomScreenState
         // already occupies a seat enters muted and can unmute manually.
         final startMuted = _hasApprovedMicSeat;
         final micPermission = await Permission.microphone.status;
-        final startMicEnabled = !startMuted && micPermission.isGranted;
-        if (startMicEnabled) {
+        _startMicEnabled = !startMuted && micPermission.isGranted;
+        if (_startMicEnabled) {
           await room.localParticipant
               ?.setMicrophoneEnabled(true)
               .timeout(const Duration(seconds: 10));
@@ -8775,7 +8776,7 @@ class _VoiceRoomScreenState
       _liveKitError = null;
       _listenToLiveKitSpeaking(room);
       await _applyLocalSpeakerMute(room);
-      setState(() => microphoneOn = startMicEnabled);
+      setState(() => microphoneOn = _startMicEnabled);
     } catch (e) {
       final detail = e.toString().replaceFirst('Exception: ', '').trim();
       debugPrint('LiveKit connection failed: $detail');
