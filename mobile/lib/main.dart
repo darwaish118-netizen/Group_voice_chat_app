@@ -33,55 +33,27 @@ Future<void> main() async {
   runApp(const VoiceChatApp());
 }
 
-/// Ask for the permissions MINDO uses during account creation.
-/// A denied permission does not prevent account creation; users can enable it
-/// later from Android/iOS Settings.
-Future<void> _requestMindoAccountPermissions(BuildContext context) async {
-  final permissions = <Permission>[
-    Permission.camera,
-    Permission.photos,
-    Permission.microphone,
-    Permission.locationWhenInUse,
-    Permission.notification,
-    if (Platform.isAndroid) Permission.bluetoothConnect,
-  ];
-
-  final denied = <String>[];
-  for (final permission in permissions) {
-    try {
-      final status = await permission.request();
-      debugPrint('MINDO account permission $permission: $status');
-      if (!status.isGranted && !status.isLimited) {
-        denied.add(permission.toString().split('.').last);
-      }
-    } catch (e) {
-      debugPrint('MINDO permission request failed for $permission: $e');
-      denied.add(permission.toString().split('.').last);
-    }
-  }
-
-  if (denied.isNotEmpty && context.mounted) {
-    final openSettings = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Permissions needed'),
-        content: Text(
-          'Some permissions were not allowed: ${denied.join(', ')}.\n'
-          'You can enable them in Settings. You may also continue and enable them later.',
+/// Request microphone access only on the Login and Create Account screens.
+/// Voice rooms never trigger an Android permission prompt.
+Future<PermissionStatus> _requestMindoMicrophonePermission(
+  BuildContext context,
+) async {
+  try {
+    final status = await Permission.microphone.request();
+    debugPrint('MINDO microphone permission at authentication: $status');
+    if (!status.isGranted && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Microphone permission is needed for voice chat. You can allow it in app settings.',
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Continue'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Open Settings'),
-          ),
-        ],
-      ),
-    );
-    if (openSettings == true) await openAppSettings();
+      );
+    }
+    return status;
+  } catch (e) {
+    debugPrint('MINDO microphone permission request failed: $e');
+    return await Permission.microphone.status;
   }
 }
 
@@ -979,6 +951,9 @@ class _LoginScreenState
       return;
     }
 
+    await _requestMindoMicrophonePermission(context);
+    if (!mounted) return;
+
     setState(() {
       loading = true;
     });
@@ -1691,9 +1666,8 @@ class _RegisterScreenState
       return;
     }
 
-    // Request all app permissions as part of account creation, before
-    // sending the registration request.
-    await _requestMindoAccountPermissions(context);
+    // Request microphone permission during account creation, not in the room.
+    await _requestMindoMicrophonePermission(context);
     if (!mounted) return;
 
     setState(() {
@@ -8744,6 +8718,10 @@ class _VoiceRoomScreenState
         } catch (_) {}
       }
 
+      // Do not request permissions inside a room. Authentication screens
+      // handle the microphone prompt; room entry only checks the saved status.
+      final micPermission = await Permission.microphone.status;
+
       final room = Room();
       try {
         await room
@@ -8752,7 +8730,6 @@ class _VoiceRoomScreenState
         // Listeners enter with their microphone enabled. A participant who
         // already occupies a seat enters muted and can unmute manually.
         final startMuted = _hasApprovedMicSeat;
-        final micPermission = await Permission.microphone.status;
         _startMicEnabled = !startMuted && micPermission.isGranted;
         if (_startMicEnabled) {
           await room.localParticipant
@@ -8807,16 +8784,13 @@ class _VoiceRoomScreenState
     final next = !microphoneOn;
     try {
       if (next) {
+        // Permission is requested on Login/Create Account only.
+        // In-room controls must never trigger an Android permission prompt.
         final status = await Permission.microphone.status;
         if (!status.isGranted) {
-          if (status.isPermanentlyDenied) {
-            _roomMessage(
-              'Microphone permission is disabled. Enable it in app settings to speak.',
-            );
-            await openAppSettings();
-          } else {
-            _roomMessage('Allow microphone permission to speak in the room.');
-          }
+          _roomMessage(
+            'Microphone permission is not enabled. Please enable it from app settings and log in again.',
+          );
           return;
         }
       }
