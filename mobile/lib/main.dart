@@ -9222,15 +9222,8 @@ Future<void> loadRoomMembers() async {
         roomOccupiedMemberCount = updatedRoomOccupiedCount;
       });
       final hasApprovedSeatNow = _hasApprovedMicSeat;
-      // Sitting down starts muted; the user explicitly unmutes with the mic button.
-      if (hasApprovedSeatNow && microphoneOn && _liveKitRoom != null) {
-        try {
-          await _liveKitRoom!.localParticipant?.setMicrophoneEnabled(false);
-          if (mounted) setState(() => microphoneOn = false);
-        } catch (e) {
-          debugPrint('Mute mic after taking seat failed: $e');
-        }
-      }
+      // Taking a seat must not mute the user's microphone. Preserve the
+      // current mic state; only the server publish grant may require reconnect.
       // Keep the server-issued LiveKit publish grant in sync with the actual
       // approved seat. Compare against the current token grant, not only the
       // previous seat state: a seat may be approved while an earlier token
@@ -10386,34 +10379,96 @@ Container(
             // independently of the transparent tap-target coordinates.
             if (!speakerOn)
               Positioned(
-                left: width * ((455 / 2172) + 0.05) - 12,
+                left: width * ((455 / 2172) + 0.03) - 12.24,
                 top: height * (545 / 724) - 12,
                 width: 24,
                 height: 24,
                 child: const IgnorePointer(
                   child: Center(
-                    child: Icon(
-                      Icons.close_rounded,
-                      color: const Color(0xFFF5F1E8),
-                      size: 18,
-                      shadows: [Shadow(color: Colors.black87, blurRadius: 5)],
+                    child: SizedBox(
+                      width: 24.48,
+                      height: 24.48,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Transform.rotate(
+                            angle: 0.785398,
+                            child: Container(
+                              width: 3.6,
+                              height: 18.36,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF5F1E8),
+                                borderRadius: BorderRadius.circular(3),
+                                boxShadow: const [
+                                  BoxShadow(color: Colors.black87, blurRadius: 2),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Transform.rotate(
+                            angle: -0.785398,
+                            child: Container(
+                              width: 3.6,
+                              height: 18.36,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF5F1E8),
+                                borderRadius: BorderRadius.circular(3),
+                                boxShadow: const [
+                                  BoxShadow(color: Colors.black87, blurRadius: 2),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
             if (!microphoneOn)
               Positioned(
-                left: width * ((710 / 2172) + 0.05) - 12,
+                left: width * ((710 / 2172) + 0.03) - 12.24,
                 top: height * (545 / 724) - 12,
                 width: 24,
                 height: 24,
                 child: const IgnorePointer(
                   child: Center(
-                    child: Icon(
-                      Icons.close_rounded,
-                      color: const Color(0xFFF5F1E8),
-                      size: 18,
-                      shadows: [Shadow(color: Colors.black87, blurRadius: 5)],
+                    child: SizedBox(
+                      width: 24.48,
+                      height: 24.48,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Transform.rotate(
+                            angle: 0.785398,
+                            child: Container(
+                              width: 3.6,
+                              height: 18.36,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF5F1E8),
+                                borderRadius: BorderRadius.circular(3),
+                                boxShadow: const [
+                                  BoxShadow(color: Colors.black87, blurRadius: 2),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Transform.rotate(
+                            angle: -0.785398,
+                            child: Container(
+                              width: 3.6,
+                              height: 18.36,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF5F1E8),
+                                borderRadius: BorderRadius.circular(3),
+                                boxShadow: const [
+                                  BoxShadow(color: Colors.black87, blurRadius: 2),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
