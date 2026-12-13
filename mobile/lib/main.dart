@@ -33,28 +33,106 @@ Future<void> main() async {
   runApp(const VoiceChatApp());
 }
 
-/// Request microphone access only on the Login and Create Account screens.
-/// Voice rooms never trigger an Android permission prompt.
-Future<PermissionStatus> _requestMindoMicrophonePermission(
-  BuildContext context,
-) async {
-  try {
-    final status = await Permission.microphone.request();
-    debugPrint('MINDO microphone permission at authentication: $status');
-    if (!status.isGranted && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Microphone permission is needed for voice chat. You can allow it in app settings.',
+/// Required permissions are requested on Login/Create Account only.
+/// Login/registration cannot continue until camera, photos, music/audio and
+/// microphone permissions are granted. Location and notifications are optional.
+Future<bool> _requestMindoAccountPermissions(BuildContext context) async {
+  final requiredPermissions = <Permission>[
+    Permission.camera,
+    Permission.photos,
+    if (Platform.isAndroid) Permission.audio else Permission.mediaLibrary,
+    Permission.microphone,
+  ];
+
+  final optionalPermissions = <Permission>[
+    Permission.locationWhenInUse,
+    Permission.notification,
+  ];
+
+  Future<bool> requestRequired() async {
+    for (final permission in requiredPermissions) {
+      PermissionStatus status;
+      try {
+        status = await permission.request();
+      } catch (e) {
+        debugPrint('MINDO required permission request failed for $permission: $e');
+        status = await permission.status;
+      }
+
+      // Android 13+ uses READ_MEDIA_AUDIO / READ_MEDIA_IMAGES. Older
+      // Android releases use READ_EXTERNAL_STORAGE for local media access.
+      if ((permission == Permission.audio || permission == Permission.photos) &&
+          Platform.isAndroid &&
+          !status.isGranted &&
+          !(permission == Permission.photos && status.isLimited)) {
+        try {
+          final legacyAudioStatus = await Permission.storage.request();
+          debugPrint('MINDO legacy music permission: $legacyAudioStatus');
+          if (legacyAudioStatus.isGranted) continue;
+        } catch (e) {
+          debugPrint('MINDO legacy music permission request failed: $e');
+        }
+      }
+
+      debugPrint('MINDO required permission $permission: $status');
+      if (!status.isGranted && !(permission == Permission.photos && status.isLimited)) {
+        if (!context.mounted) return false;
+        final openSettings = status.isPermanentlyDenied || status.isRestricted;
+        final choice = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Required permission'),
+            content: Text(
+              '${permission.toString().split('.').last} permission is required to use MINDO. '
+              'Please allow it to continue.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Cancel'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: Text(openSettings ? 'Open Settings' : 'Try Again'),
+              ),
+            ],
           ),
-        ),
-      );
+        );
+
+        if (choice != true) return false;
+        if (openSettings) {
+          await openAppSettings();
+          return false; // User must return and tap Login/Register again.
+        }
+        // Retry this required permission once; the outer auth action can be
+        // tapped again if Android still reports it denied.
+        try {
+          status = await permission.request();
+        } catch (_) {
+          status = await permission.status;
+        }
+        if (!status.isGranted && !(permission == Permission.photos && status.isLimited)) {
+          return false;
+        }
+      }
     }
-    return status;
-  } catch (e) {
-    debugPrint('MINDO microphone permission request failed: $e');
-    return await Permission.microphone.status;
+    return true;
   }
+
+  final requiredGranted = await requestRequired();
+  if (!requiredGranted || !context.mounted) return false;
+
+  // Optional permissions never block login or account creation.
+  for (final permission in optionalPermissions) {
+    try {
+      final status = await permission.request();
+      debugPrint('MINDO optional permission $permission: $status');
+    } catch (e) {
+      debugPrint('MINDO optional permission request failed for $permission: $e');
+    }
+  }
+  return true;
 }
 
 class VoiceChatApp extends StatelessWidget {
@@ -951,8 +1029,8 @@ class _LoginScreenState
       return;
     }
 
-    await _requestMindoMicrophonePermission(context);
-    if (!mounted) return;
+    final permissionsGranted = await _requestMindoAccountPermissions(context);
+    if (!permissionsGranted || !mounted) return;
 
     setState(() {
       loading = true;
@@ -1666,9 +1744,9 @@ class _RegisterScreenState
       return;
     }
 
-    // Request microphone permission during account creation, not in the room.
-    await _requestMindoMicrophonePermission(context);
-    if (!mounted) return;
+    // Required permissions must be granted before account creation.
+    final permissionsGranted = await _requestMindoAccountPermissions(context);
+    if (!permissionsGranted || !mounted) return;
 
     setState(() {
       loading = true;
@@ -8718,19 +8796,19 @@ class _VoiceRoomScreenState
         } catch (_) {}
       }
 
-      // Do not request permissions inside a room. Authentication screens
-      // handle the microphone prompt; room entry only checks the saved status.
+      // Never request permissions inside a room. Login/Create Account handle
+      // all required permissions. Start unmuted on first entry, and preserve
+      // the user's current mic state if a seat change forces a LiveKit reconnect.
       final micPermission = await Permission.microphone.status;
+      final wasAlreadyConnected = existing != null;
+      final shouldRestoreMic = wasAlreadyConnected ? microphoneOn : true;
 
       final room = Room();
       try {
         await room
             .connect(serverUrl, liveKitToken)
             .timeout(const Duration(seconds: 20));
-        // Listeners enter with their microphone enabled. A participant who
-        // already occupies a seat enters muted and can unmute manually.
-        final startMuted = _hasApprovedMicSeat;
-        _startMicEnabled = !startMuted && micPermission.isGranted;
+        _startMicEnabled = shouldRestoreMic && micPermission.isGranted;
         if (_startMicEnabled) {
           await room.localParticipant
               ?.setMicrophoneEnabled(true)
@@ -10308,7 +10386,7 @@ Container(
             // independently of the transparent tap-target coordinates.
             if (!speakerOn)
               Positioned(
-                left: width * (455 / 2172) - 12,
+                left: width * ((455 / 2172) + 0.05) - 12,
                 top: height * (545 / 724) - 12,
                 width: 24,
                 height: 24,
@@ -10316,7 +10394,7 @@ Container(
                   child: Center(
                     child: Icon(
                       Icons.close_rounded,
-                      color: const Color(0xFFFF3030),
+                      color: const Color(0xFFF5F1E8),
                       size: 18,
                       shadows: [Shadow(color: Colors.black87, blurRadius: 5)],
                     ),
@@ -10325,7 +10403,7 @@ Container(
               ),
             if (!microphoneOn)
               Positioned(
-                left: width * (710 / 2172) - 12,
+                left: width * ((710 / 2172) + 0.05) - 12,
                 top: height * (545 / 724) - 12,
                 width: 24,
                 height: 24,
@@ -10333,7 +10411,7 @@ Container(
                   child: Center(
                     child: Icon(
                       Icons.close_rounded,
-                      color: const Color(0xFFFF3030),
+                      color: const Color(0xFFF5F1E8),
                       size: 18,
                       shadows: [Shadow(color: Colors.black87, blurRadius: 5)],
                     ),
