@@ -10383,7 +10383,7 @@ Container(
                 top: height * (545 / 724) - 12,
                 width: 24,
                 height: 24,
-                child: const IgnorePointer(
+                child: IgnorePointer(
                   child: Center(
                     child: SizedBox(
                       width: 24.48,
@@ -10431,7 +10431,7 @@ Container(
                 top: height * (545 / 724) - 12,
                 width: 24,
                 height: 24,
-                child: const IgnorePointer(
+                child: IgnorePointer(
                   child: Center(
                     child: SizedBox(
                       width: 24.48,
