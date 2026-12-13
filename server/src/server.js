@@ -1843,9 +1843,9 @@ app.post("/api/rooms/:roomId/livekit-token", authMiddleware, async (req, res) =>
     );
     const thirtyMicEnabled = featureResult.rows[0]?.enabled === true;
     const roomMicLimit = Number(roomResult.rows[0].seat_count);
-    const canPublish = seat.rows.length > 0 &&
-      Number(seat.rows[0].seat_number) <= roomMicLimit &&
-      (roomMicLimit !== 30 || thirtyMicEnabled);
+    // Room listeners may publish audio too; seat occupancy controls the
+    // client's initial mute state, not whether the participant can publish.
+    const canPublish = true;
 
     const token = new AccessToken(liveKitApiKey, liveKitApiSecret, {
       identity: req.user.id,
