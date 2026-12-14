@@ -1847,7 +1847,12 @@ app.post("/api/rooms/:roomId/livekit-token", authMiddleware, async (req, res) =>
     }
 
     const seat = await pool.query(
-      `SELECT seat_number FROM room_seats WHERE room_id = $1 AND user_id = $2`,
+      `SELECT rs.seat_number,
+              COALESCE(ms.muted, FALSE) AS is_muted
+       FROM room_seats rs
+       LEFT JOIN room_seat_mute_locks ms
+         ON ms.room_id = rs.room_id AND ms.seat_number = rs.seat_number
+       WHERE rs.room_id = $1 AND rs.user_id = $2`,
       [req.params.roomId, req.user.id]
     );
     const featureResult = await pool.query(
@@ -1855,9 +1860,10 @@ app.post("/api/rooms/:roomId/livekit-token", authMiddleware, async (req, res) =>
     );
     const thirtyMicEnabled = featureResult.rows[0]?.enabled === true;
     const roomMicLimit = Number(roomResult.rows[0].seat_count);
-    // Room listeners may publish audio too; seat occupancy controls the
-    // client's initial mute state, not whether the participant can publish.
-    const canPublish = true;
+    // Every room member can subscribe immediately on entry. Publishing is
+    // granted only while occupying an unmuted seat; a seat mute therefore
+    // cannot be bypassed by reconnecting and publishing a fresh audio track.
+    const canPublish = seat.rows.length > 0 && seat.rows[0].is_muted !== true;
 
     const token = new AccessToken(liveKitApiKey, liveKitApiSecret, {
       identity: req.user.id,
@@ -1876,7 +1882,7 @@ app.post("/api/rooms/:roomId/livekit-token", authMiddleware, async (req, res) =>
       token: await token.toJwt(),
       roomName: req.params.roomId,
       canPublish,
-      seatNumber: canPublish ? Number(seat.rows[0].seat_number) : null,
+      seatNumber: seat.rows.length ? Number(seat.rows[0].seat_number) : null,
       micLimit: roomMicLimit,
       thirtyMicFeatureEnabled: thirtyMicEnabled
     });
