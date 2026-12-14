@@ -10379,23 +10379,23 @@ Container(
             // independently of the transparent tap-target coordinates.
             if (!speakerOn)
               Positioned(
-                left: width * ((455 / 2172) + 0.03) - 12.24,
-                top: height * (545 / 724) - 12,
-                width: 24,
-                height: 24,
+                left: width * ((455 / 2172) + 0.01) - 12.6072,
+                top: height * (545 / 724) - 12.36,
+                width: 24.72,
+                height: 24.72,
                 child: IgnorePointer(
                   child: Center(
                     child: SizedBox(
-                      width: 24.48,
-                      height: 24.48,
+                      width: 25.2144,
+                      height: 25.2144,
                       child: Stack(
                         alignment: Alignment.center,
                         children: [
                           Transform.rotate(
                             angle: 0.785398,
                             child: Container(
-                              width: 3.6,
-                              height: 18.36,
+                              width: 3.708,
+                              height: 18.9108,
                               decoration: BoxDecoration(
                                 color: const Color(0xFFF5F1E8),
                                 borderRadius: BorderRadius.circular(3),
@@ -10408,8 +10408,8 @@ Container(
                           Transform.rotate(
                             angle: -0.785398,
                             child: Container(
-                              width: 3.6,
-                              height: 18.36,
+                              width: 3.708,
+                              height: 18.9108,
                               decoration: BoxDecoration(
                                 color: const Color(0xFFF5F1E8),
                                 borderRadius: BorderRadius.circular(3),
@@ -10427,23 +10427,23 @@ Container(
               ),
             if (!microphoneOn)
               Positioned(
-                left: width * ((710 / 2172) + 0.03) - 12.24,
-                top: height * (545 / 724) - 12,
-                width: 24,
-                height: 24,
+                left: width * ((710 / 2172) + 0.01) - 12.6072,
+                top: height * (545 / 724) - 12.36,
+                width: 24.72,
+                height: 24.72,
                 child: IgnorePointer(
                   child: Center(
                     child: SizedBox(
-                      width: 24.48,
-                      height: 24.48,
+                      width: 25.2144,
+                      height: 25.2144,
                       child: Stack(
                         alignment: Alignment.center,
                         children: [
                           Transform.rotate(
                             angle: 0.785398,
                             child: Container(
-                              width: 3.6,
-                              height: 18.36,
+                              width: 3.708,
+                              height: 18.9108,
                               decoration: BoxDecoration(
                                 color: const Color(0xFFF5F1E8),
                                 borderRadius: BorderRadius.circular(3),
@@ -10456,8 +10456,8 @@ Container(
                           Transform.rotate(
                             angle: -0.785398,
                             child: Container(
-                              width: 3.6,
-                              height: 18.36,
+                              width: 3.708,
+                              height: 18.9108,
                               decoration: BoxDecoration(
                                 color: const Color(0xFFF5F1E8),
                                 borderRadius: BorderRadius.circular(3),
