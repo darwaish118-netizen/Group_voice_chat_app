@@ -3306,13 +3306,45 @@ if (currentSeat.rows.length > 0) {
         [req.user.id]
       );
 
+      const seatMuteLock = await client.query(
+        `SELECT muted FROM room_seat_mute_locks WHERE room_id = $1 AND seat_number = $2`,
+        [req.params.roomId, seatNumber]
+      );
+      const seatIsMuted = seatMuteLock.rows[0]?.muted === true;
+
       await client.query("COMMIT");
+
+      // If this seat was muted while empty, immediately apply the lock to the
+      // newly seated participant's published audio track as a server-side
+      // safeguard. The Flutter client also refuses to enable its local mic.
+      if (seatIsMuted) {
+        try {
+          const lkUrl = process.env.LIVEKIT_URL;
+          const lkKey = process.env.LIVEKIT_API_KEY;
+          const lkSecret = process.env.LIVEKIT_API_SECRET;
+          if (lkUrl && lkKey && lkSecret) {
+            const httpUrl = lkUrl.replace(/^wss:/, "https:").replace(/^ws:/, "http:");
+            const lk = new RoomServiceClient(httpUrl, lkKey, lkSecret);
+            const participants = await lk.listParticipants(req.params.roomId);
+            const participant = participants.find(p => p.identity === req.user.id);
+            for (const track of (participant?.tracks || [])) {
+              if (track.type === 0 || String(track.type).toLowerCase().includes("audio")) {
+                await lk.mutePublishedTrack(req.params.roomId, req.user.id, track.sid, true);
+              }
+            }
+          }
+        } catch (lkError) {
+          // Keep the persistent seat lock; client-side mic gating remains active.
+          console.error("Applying empty-seat mute lock after join failed:", lkError);
+        }
+      }
 
       res.status(201).json({
         message: "Seat joined successfully",
         seat: {
           seatNumber,
           user: userResult.rows[0],
+          isMuted: seatIsMuted,
         },
       });
     } catch (error) {
