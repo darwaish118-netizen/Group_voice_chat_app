@@ -8860,6 +8860,18 @@ class _VoiceRoomScreenState
 
 
     final next = !microphoneOn;
+    if (next) {
+      final ownSeatEntry = seatMembers.entries.where((entry) =>
+        entry.value['id']?.toString() == currentUserId
+      ).cast<MapEntry<int, Map<String, dynamic>>?>().firstWhere(
+        (entry) => entry != null,
+        orElse: () => null,
+      );
+      if (ownSeatEntry != null && mutedSeatNumbers.contains(ownSeatEntry.key)) {
+        _roomMessage('Your seat microphone is muted by the room owner or moderator.');
+        return;
+      }
+    }
     try {
       if (next) {
         // Permission is requested on Login/Create Account only.
@@ -8947,6 +8959,7 @@ class _VoiceRoomScreenState
   }
 
 final Map<int, Map<String, dynamic>> seatMembers = {};
+final Set<int> mutedSeatNumbers = <int>{};
 int roomMemberCount = 0;
 int roomListenerCount = 0;
 int roomOccupiedMemberCount = 0;
@@ -9044,7 +9057,7 @@ void _showSeatActionSheet({
       actions.addAll([
         {'label': 'Join Seat', 'icon': Icons.event_seat_rounded, 'action': 'join_seat'},
         {'label': 'Invite him/her to take mic', 'icon': Icons.record_voice_over_rounded, 'action': 'invite_to_mic'},
-        {'label': 'Mute Mic', 'icon': Icons.mic_off_rounded, 'action': 'mute_mic'},
+        {'label': mutedSeatNumbers.contains(seatNumber) ? 'Unmute Mic' : 'Mute Mic', 'icon': mutedSeatNumbers.contains(seatNumber) ? Icons.mic_rounded : Icons.mic_off_rounded, 'action': mutedSeatNumbers.contains(seatNumber) ? 'unmute_mic' : 'mute_mic'},
         {'label': 'Block Seat', 'icon': Icons.lock_rounded, 'action': 'block_seat'},
       ]);
     } else {
@@ -9060,7 +9073,7 @@ void _showSeatActionSheet({
     }
     actions.addAll([
       {'label': 'Kick Out User', 'icon': Icons.logout_rounded, 'action': 'kick_user'},
-      {'label': 'Mute Mic', 'icon': Icons.mic_off_rounded, 'action': 'mute_mic'},
+      {'label': mutedSeatNumbers.contains(seatNumber) ? 'Unmute Mic' : 'Mute Mic', 'icon': mutedSeatNumbers.contains(seatNumber) ? Icons.mic_rounded : Icons.mic_off_rounded, 'action': mutedSeatNumbers.contains(seatNumber) ? 'unmute_mic' : 'mute_mic'},
       {'label': 'Remove from Seat', 'icon': Icons.event_seat_rounded, 'action': 'remove_from_seat'},
     ]);
   } else {
@@ -9108,10 +9121,6 @@ void _showSeatActionSheet({
               onTap: () {
                 Navigator.pop(sheetContext);
                 final action = item['action'] as String;
-                if (action == 'mute_mic') {
-                  _roomMessage('Actual voice mute needs RTC voice integration; it is not enabled yet.');
-                  return;
-                }
                 if (action == 'invite_to_mic') {
                   _roomMessage('Mic invitations need the room notification flow; not connected yet.');
                   return;
@@ -9194,6 +9203,12 @@ Future<void> loadRoomMembers() async {
       currentRoomUser = Map<String, dynamic>.from(currentUser);
     }
     final Set<int> updatedBlocked = <int>{};
+    final Set<int> updatedMuted = <int>{};
+    for (final seat in seats) {
+      if (seat['isMuted'] == true || seat['is_muted'] == true) {
+        updatedMuted.add(int.parse(seat['seatNumber'].toString()));
+      }
+    }
     for (final seat in seats) {
       if (seat['isBlocked'] == true) {
         updatedBlocked.add(int.parse(seat['seatNumber'].toString()));
@@ -9217,6 +9232,9 @@ Future<void> loadRoomMembers() async {
         blockedSeatNumbers
           ..clear()
           ..addAll(updatedBlocked);
+        mutedSeatNumbers
+          ..clear()
+          ..addAll(updatedMuted);
         roomMemberCount = updatedRoomMemberCount;
         roomListenerCount = updatedRoomListenerCount;
         roomOccupiedMemberCount = updatedRoomOccupiedCount;
@@ -10236,6 +10254,17 @@ child: Column(
                       ? const Icon(Icons.person, color: Colors.white, size: 32)
                       : null,
                 ),
+                if (mutedSeatNumbers.contains(index + 1))
+                  Positioned(
+                    right: -3,
+                    bottom: -2,
+                    child: Container(
+                      width: 19,
+                      height: 19,
+                      decoration: BoxDecoration(color: const Color(0xFFE53935), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 1.4)),
+                      child: const Icon(Icons.mic_off_rounded, color: Colors.white, size: 12),
+                    ),
+                  ),
               if (memberId.isNotEmpty && _activeReactions[memberId] != null)
                 Positioned(
                   top: -34,
@@ -10380,7 +10409,7 @@ Container(
             if (!speakerOn)
               Positioned(
                 left: width * ((455 / 2172) + 0.01) - 12.6072,
-                top: height * (545 / 724) - 12.36,
+                top: height * (545 / 724 + 0.01) - 12.36,
                 width: 24.72,
                 height: 24.72,
                 child: IgnorePointer(
@@ -10427,8 +10456,8 @@ Container(
               ),
             if (!microphoneOn)
               Positioned(
-                left: width * ((710 / 2172) + 0.01) - 12.6072,
-                top: height * (545 / 724) - 12.36,
+                left: width * ((710 / 2172) + 0.02) - 12.6072,
+                top: height * (545 / 724 + 0.01) - 12.36,
                 width: 24.72,
                 height: 24.72,
                 child: IgnorePointer(
