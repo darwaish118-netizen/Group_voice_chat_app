@@ -217,7 +217,7 @@ jobs:
           retention-days: 7
 
   build-ios:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - name: Checkout
         uses: actions/checkout@v6
