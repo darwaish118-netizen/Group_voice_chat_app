@@ -63,3 +63,4 @@ flutter:
 # Keep the iOS connectivity plugin compatible with the available Xcode SDK.
 dependency_overrides:
   connectivity_plus: 6.1.5
+  video_player_avfoundation: 2.11.1
