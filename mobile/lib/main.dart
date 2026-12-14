@@ -8808,7 +8808,7 @@ class _VoiceRoomScreenState
         await room
             .connect(serverUrl, liveKitToken)
             .timeout(const Duration(seconds: 20));
-        _startMicEnabled = shouldRestoreMic && micPermission.isGranted;
+        _startMicEnabled = shouldRestoreMic && micPermission.isGranted && !_currentUserSeatIsMuted;
         if (_startMicEnabled) {
           await room.localParticipant
               ?.setMicrophoneEnabled(true)
@@ -8845,6 +8845,19 @@ class _VoiceRoomScreenState
   }
 
   Future<void> _toggleRoomMicrophone() async {
+    // A seat mute lock is authoritative even if a reconnect or delayed state
+    // update temporarily leaves the local mic UI looking enabled.
+    if (_currentUserSeatIsMuted) {
+      final activeRoom = _liveKitRoom;
+      try {
+        await activeRoom?.localParticipant?.setMicrophoneEnabled(false);
+      } catch (e) {
+        debugPrint('Enforcing muted seat failed: $e');
+      }
+      if (mounted) setState(() => microphoneOn = false);
+      _roomMessage('This seat is muted by the room owner or moderator.');
+      return;
+    }
     var room = _liveKitRoom;
     if (room == null || !_liveKitStarted) {
       if (_liveKitConnecting) return;
@@ -8971,6 +8984,19 @@ Map<String, dynamic>? currentRoomUser;
 bool get _isRoomOwner => currentRoomRole == 'owner';
 bool get _isRoomModerator => currentRoomRole == 'moderator';
 bool get _canModerate => _isRoomOwner || _isRoomModerator;
+
+int? get _currentUserSeatNumber {
+  if (currentUserId == null) return null;
+  for (final entry in seatMembers.entries) {
+    if (entry.value['id']?.toString() == currentUserId) return entry.key;
+  }
+  return null;
+}
+
+bool get _currentUserSeatIsMuted {
+  final seatNumber = _currentUserSeatNumber;
+  return seatNumber != null && mutedSeatNumbers.contains(seatNumber);
+}
 
 void _roomMessage(String message) {
   if (!mounted) return;
@@ -9240,6 +9266,16 @@ Future<void> loadRoomMembers() async {
         roomOccupiedMemberCount = updatedRoomOccupiedCount;
       });
       final hasApprovedSeatNow = _hasApprovedMicSeat;
+      if (_currentUserSeatIsMuted) {
+        try {
+          await _liveKitRoom?.localParticipant?.setMicrophoneEnabled(false);
+        } catch (e) {
+          debugPrint('Applying muted-seat lock failed: $e');
+        }
+        if (mounted && microphoneOn) {
+          setState(() => microphoneOn = false);
+        }
+      }
       // Taking a seat must not mute the user's microphone. Preserve the
       // current mic state; only the server publish grant may require reconnect.
       // Keep the server-issued LiveKit publish grant in sync with the actual
@@ -10317,16 +10353,45 @@ child: Column(
         }
 
         // Empty: display the royal chair at the same 48px diameter as an occupied user's DP.
-        return Image.asset(
-          'assets/room_screen_royal_chair.png',
+        return SizedBox(
           width: 48,
           height: 48,
-          fit: BoxFit.contain,
-          filterQuality: FilterQuality.high,
-          errorBuilder: (_, __, ___) => const Icon(
-            Icons.event_seat_rounded,
-            color: Color(0xFFFFD36A),
-            size: 42,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: Image.asset(
+                  'assets/room_screen_royal_chair.png',
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.high,
+                  errorBuilder: (_, __, ___) => const Icon(
+                    Icons.event_seat_rounded,
+                    color: Color(0xFFFFD36A),
+                    size: 42,
+                  ),
+                ),
+              ),
+              if (mutedSeatNumbers.contains(index + 1))
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: Container(
+                    width: 21,
+                    height: 21,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE53935),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 1.4),
+                      boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 3)],
+                    ),
+                    child: const Icon(
+                      Icons.mic_off_rounded,
+                      color: Colors.white,
+                      size: 13,
+                    ),
+                  ),
+                ),
+            ],
           ),
         );
       },
