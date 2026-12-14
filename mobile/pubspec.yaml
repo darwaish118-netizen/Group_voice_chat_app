@@ -59,3 +59,7 @@ flutter:
     - assets/ranking/agency/agency_ranking_frames.png
     - assets/mindo_coin.png
     - assets/room_frames/home_screen_floating_window.png
+
+# Keep the iOS connectivity plugin compatible with the available Xcode SDK.
+dependency_overrides:
+  connectivity_plus: 6.1.5
