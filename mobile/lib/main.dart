@@ -13,6 +13,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_svga_easyplayer/flutter_svga_easyplayer.dart';
 import 'package:video_player/video_player.dart';
 import 'package:livekit_client/livekit_client.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 const String apiBaseUrl =
@@ -8577,7 +8578,7 @@ class VoiceRoomScreen
 }
 
 class _VoiceRoomScreenState
-    extends State<VoiceRoomScreen> with SingleTickerProviderStateMixin {
+    extends State<VoiceRoomScreen> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   bool _isRoomFollowed = false;
   bool _roomFollowLoading = false;
   bool microphoneOn = false;
@@ -8804,11 +8805,15 @@ class _VoiceRoomScreenState
       final shouldRestoreMic = wasAlreadyConnected ? microphoneOn : true;
 
       final room = Room();
+      // Attach the room event listener BEFORE connecting. LiveKit may subscribe
+      // to existing participants' tracks during connect; registering afterwards
+      // can miss the initial TrackSubscribed events for users already in-room.
+      _listenToLiveKitSpeaking(room);
       try {
         await room
             .connect(serverUrl, liveKitToken)
             .timeout(const Duration(seconds: 20));
-        _startMicEnabled = shouldRestoreMic && micPermission.isGranted && !_currentUserSeatIsMuted;
+        _startMicEnabled = shouldRestoreMic && micPermission.isGranted;
         if (_startMicEnabled) {
           await room.localParticipant
               ?.setMicrophoneEnabled(true)
@@ -8829,7 +8834,8 @@ class _VoiceRoomScreenState
       _liveKitCanPublish = canPublish;
       _liveKitStarted = true;
       _liveKitError = null;
-      _listenToLiveKitSpeaking(room);
+      // Apply the user's local speaker preference to tracks that were already
+      // subscribed when connect() completed.
       await _applyLocalSpeakerMute(room);
       setState(() => microphoneOn = _startMicEnabled);
     } catch (e) {
@@ -8845,19 +8851,6 @@ class _VoiceRoomScreenState
   }
 
   Future<void> _toggleRoomMicrophone() async {
-    // A seat mute lock is authoritative even if a reconnect or delayed state
-    // update temporarily leaves the local mic UI looking enabled.
-    if (_currentUserSeatIsMuted) {
-      final activeRoom = _liveKitRoom;
-      try {
-        await activeRoom?.localParticipant?.setMicrophoneEnabled(false);
-      } catch (e) {
-        debugPrint('Enforcing muted seat failed: $e');
-      }
-      if (mounted) setState(() => microphoneOn = false);
-      _roomMessage('This seat is muted by the room owner or moderator.');
-      return;
-    }
     var room = _liveKitRoom;
     if (room == null || !_liveKitStarted) {
       if (_liveKitConnecting) return;
@@ -8873,18 +8866,6 @@ class _VoiceRoomScreenState
 
 
     final next = !microphoneOn;
-    if (next) {
-      final ownSeatEntry = seatMembers.entries.where((entry) =>
-        entry.value['id']?.toString() == currentUserId
-      ).cast<MapEntry<int, Map<String, dynamic>>?>().firstWhere(
-        (entry) => entry != null,
-        orElse: () => null,
-      );
-      if (ownSeatEntry != null && mutedSeatNumbers.contains(ownSeatEntry.key)) {
-        _roomMessage('Your seat microphone is muted by the room owner or moderator.');
-        return;
-      }
-    }
     try {
       if (next) {
         // Permission is requested on Login/Create Account only.
@@ -8958,6 +8939,10 @@ class _VoiceRoomScreenState
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    WakelockPlus.disable().catchError((error) {
+      debugPrint('Could not restore normal screen timeout: $error');
+    });
     _voiceWaveController.dispose();
     _presenceHeartbeat?.cancel();
     _reactionPoll?.cancel();
@@ -8972,7 +8957,6 @@ class _VoiceRoomScreenState
   }
 
 final Map<int, Map<String, dynamic>> seatMembers = {};
-final Set<int> mutedSeatNumbers = <int>{};
 int roomMemberCount = 0;
 int roomListenerCount = 0;
 int roomOccupiedMemberCount = 0;
@@ -8984,19 +8968,6 @@ Map<String, dynamic>? currentRoomUser;
 bool get _isRoomOwner => currentRoomRole == 'owner';
 bool get _isRoomModerator => currentRoomRole == 'moderator';
 bool get _canModerate => _isRoomOwner || _isRoomModerator;
-
-int? get _currentUserSeatNumber {
-  if (currentUserId == null) return null;
-  for (final entry in seatMembers.entries) {
-    if (entry.value['id']?.toString() == currentUserId) return entry.key;
-  }
-  return null;
-}
-
-bool get _currentUserSeatIsMuted {
-  final seatNumber = _currentUserSeatNumber;
-  return seatNumber != null && mutedSeatNumbers.contains(seatNumber);
-}
 
 void _roomMessage(String message) {
   if (!mounted) return;
@@ -9083,7 +9054,7 @@ void _showSeatActionSheet({
       actions.addAll([
         {'label': 'Join Seat', 'icon': Icons.event_seat_rounded, 'action': 'join_seat'},
         {'label': 'Invite him/her to take mic', 'icon': Icons.record_voice_over_rounded, 'action': 'invite_to_mic'},
-        {'label': mutedSeatNumbers.contains(seatNumber) ? 'Unmute Mic' : 'Mute Mic', 'icon': mutedSeatNumbers.contains(seatNumber) ? Icons.mic_rounded : Icons.mic_off_rounded, 'action': mutedSeatNumbers.contains(seatNumber) ? 'unmute_mic' : 'mute_mic'},
+        {'label': 'Mute Mic', 'icon': Icons.mic_off_rounded, 'action': 'mute_mic'},
         {'label': 'Block Seat', 'icon': Icons.lock_rounded, 'action': 'block_seat'},
       ]);
     } else {
@@ -9099,7 +9070,7 @@ void _showSeatActionSheet({
     }
     actions.addAll([
       {'label': 'Kick Out User', 'icon': Icons.logout_rounded, 'action': 'kick_user'},
-      {'label': mutedSeatNumbers.contains(seatNumber) ? 'Unmute Mic' : 'Mute Mic', 'icon': mutedSeatNumbers.contains(seatNumber) ? Icons.mic_rounded : Icons.mic_off_rounded, 'action': mutedSeatNumbers.contains(seatNumber) ? 'unmute_mic' : 'mute_mic'},
+      {'label': 'Mute Mic', 'icon': Icons.mic_off_rounded, 'action': 'mute_mic'},
       {'label': 'Remove from Seat', 'icon': Icons.event_seat_rounded, 'action': 'remove_from_seat'},
     ]);
   } else {
@@ -9147,6 +9118,10 @@ void _showSeatActionSheet({
               onTap: () {
                 Navigator.pop(sheetContext);
                 final action = item['action'] as String;
+                if (action == 'mute_mic') {
+                  _roomMessage('Actual voice mute needs RTC voice integration; it is not enabled yet.');
+                  return;
+                }
                 if (action == 'invite_to_mic') {
                   _roomMessage('Mic invitations need the room notification flow; not connected yet.');
                   return;
@@ -9229,12 +9204,6 @@ Future<void> loadRoomMembers() async {
       currentRoomUser = Map<String, dynamic>.from(currentUser);
     }
     final Set<int> updatedBlocked = <int>{};
-    final Set<int> updatedMuted = <int>{};
-    for (final seat in seats) {
-      if (seat['isMuted'] == true || seat['is_muted'] == true) {
-        updatedMuted.add(int.parse(seat['seatNumber'].toString()));
-      }
-    }
     for (final seat in seats) {
       if (seat['isBlocked'] == true) {
         updatedBlocked.add(int.parse(seat['seatNumber'].toString()));
@@ -9258,24 +9227,11 @@ Future<void> loadRoomMembers() async {
         blockedSeatNumbers
           ..clear()
           ..addAll(updatedBlocked);
-        mutedSeatNumbers
-          ..clear()
-          ..addAll(updatedMuted);
         roomMemberCount = updatedRoomMemberCount;
         roomListenerCount = updatedRoomListenerCount;
         roomOccupiedMemberCount = updatedRoomOccupiedCount;
       });
       final hasApprovedSeatNow = _hasApprovedMicSeat;
-      if (_currentUserSeatIsMuted) {
-        try {
-          await _liveKitRoom?.localParticipant?.setMicrophoneEnabled(false);
-        } catch (e) {
-          debugPrint('Applying muted-seat lock failed: $e');
-        }
-        if (mounted && microphoneOn) {
-          setState(() => microphoneOn = false);
-        }
-      }
       // Taking a seat must not mute the user's microphone. Preserve the
       // current mic state; only the server publish grant may require reconnect.
       // Keep the server-issued LiveKit publish grant in sync with the actual
@@ -9293,6 +9249,11 @@ Future<void> loadRoomMembers() async {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // Keep the display awake only while the voice-room route is mounted.
+    WakelockPlus.enable().catchError((error) {
+      debugPrint('Could not keep room screen awake: $error');
+    });
     _voiceWaveController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 650),
@@ -10290,17 +10251,6 @@ child: Column(
                       ? const Icon(Icons.person, color: Colors.white, size: 32)
                       : null,
                 ),
-                if (mutedSeatNumbers.contains(index + 1))
-                  Positioned(
-                    right: -3,
-                    bottom: -2,
-                    child: Container(
-                      width: 19,
-                      height: 19,
-                      decoration: BoxDecoration(color: const Color(0xFFE53935), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 1.4)),
-                      child: const Icon(Icons.mic_off_rounded, color: Colors.white, size: 12),
-                    ),
-                  ),
               if (memberId.isNotEmpty && _activeReactions[memberId] != null)
                 Positioned(
                   top: -34,
@@ -10353,45 +10303,16 @@ child: Column(
         }
 
         // Empty: display the royal chair at the same 48px diameter as an occupied user's DP.
-        return SizedBox(
+        return Image.asset(
+          'assets/room_screen_royal_chair.png',
           width: 48,
           height: 48,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned.fill(
-                child: Image.asset(
-                  'assets/room_screen_royal_chair.png',
-                  fit: BoxFit.contain,
-                  filterQuality: FilterQuality.high,
-                  errorBuilder: (_, __, ___) => const Icon(
-                    Icons.event_seat_rounded,
-                    color: Color(0xFFFFD36A),
-                    size: 42,
-                  ),
-                ),
-              ),
-              if (mutedSeatNumbers.contains(index + 1))
-                Positioned(
-                  right: 0,
-                  bottom: 0,
-                  child: Container(
-                    width: 21,
-                    height: 21,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE53935),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 1.4),
-                      boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 3)],
-                    ),
-                    child: const Icon(
-                      Icons.mic_off_rounded,
-                      color: Colors.white,
-                      size: 13,
-                    ),
-                  ),
-                ),
-            ],
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.high,
+          errorBuilder: (_, __, ___) => const Icon(
+            Icons.event_seat_rounded,
+            color: Color(0xFFFFD36A),
+            size: 42,
           ),
         );
       },
@@ -10474,7 +10395,7 @@ Container(
             if (!speakerOn)
               Positioned(
                 left: width * ((455 / 2172) + 0.01) - 12.6072,
-                top: height * (545 / 724 + 0.01) - 12.36,
+                top: height * (545 / 724) - 12.36,
                 width: 24.72,
                 height: 24.72,
                 child: IgnorePointer(
@@ -10521,8 +10442,8 @@ Container(
               ),
             if (!microphoneOn)
               Positioned(
-                left: width * ((710 / 2172) + 0.02) - 12.6072,
-                top: height * (545 / 724 + 0.01) - 12.36,
+                left: width * ((710 / 2172) + 0.01) - 12.6072,
+                top: height * (545 / 724) - 12.36,
                 width: 24.72,
                 height: 24.72,
                 child: IgnorePointer(
