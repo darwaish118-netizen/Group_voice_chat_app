@@ -8,7 +8,7 @@ const { Pool } = require("pg");
 const { v4: uuidv4 } = require("uuid");
 const crypto = require("crypto");
 const { S3Client, PutObjectCommand, GetObjectCommand } = require("@aws-sdk/client-s3");
-const { AccessToken } = require("livekit-server-sdk");
+const { AccessToken, RoomServiceClient } = require("livekit-server-sdk");
 const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 
 function containsRestrictedMindoName(value) {
@@ -297,6 +297,18 @@ await pool.query(`
       blocked_by UUID NOT NULL REFERENCES users(id),
       created_at TIMESTAMP NOT NULL DEFAULT NOW(),
       UNIQUE (room_id, seat_number)
+    )
+  `);
+
+  // Persistent moderator mute lock for each seat, including currently empty seats.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS room_seat_mute_locks (
+      room_id UUID NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      seat_number INTEGER NOT NULL CHECK (seat_number > 0),
+      muted BOOLEAN NOT NULL DEFAULT TRUE,
+      updated_by UUID NOT NULL REFERENCES users(id),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (room_id, seat_number)
     )
   `);
 
@@ -2850,6 +2862,11 @@ app.get("/api/rooms/:roomId/members", authMiddleware, async (req, res) => {
       [req.params.roomId]
     );
     const blockedSeatNumbers = new Set(blockedRows.rows.map(row => Number(row.seat_number)));
+    const mutedSeatRows = await pool.query(
+      `SELECT seat_number FROM room_seat_mute_locks WHERE room_id = $1 AND muted = TRUE`,
+      [req.params.roomId]
+    );
+    const mutedSeatNumbers = new Set(mutedSeatRows.rows.map(row => Number(row.seat_number)));
 
     const seats = [];
 
@@ -2862,6 +2879,7 @@ app.get("/api/rooms/:roomId/members", authMiddleware, async (req, res) => {
         seatNumber,
         user: occupiedSeats.get(seatNumber) || null,
         isBlocked: blockedSeatNumbers.has(seatNumber),
+        isMuted: mutedSeatNumbers.has(seatNumber),
       });
     }
 
@@ -2972,6 +2990,47 @@ app.post(
       if (!Number.isInteger(seatNumber) || seatNumber < 1 || seatNumber > Number(room.seat_count)) {
         await client.query("ROLLBACK");
         return res.status(400).json({ message: "Invalid seat number" });
+      }
+      if (action === "mute_mic" || action === "unmute_mic") {
+        const muted = action === "mute_mic";
+        const occupant = await client.query(
+          `SELECT user_id FROM room_seats WHERE room_id = $1 AND seat_number = $2 FOR UPDATE`,
+          [room.id, seatNumber]
+        );
+        if (targetUserId && occupant.rows.length && occupant.rows[0].user_id !== targetUserId) {
+          await client.query("ROLLBACK");
+          return res.status(409).json({ message: "Seat occupant changed. Refresh and try again." });
+        }
+        await client.query(
+          `INSERT INTO room_seat_mute_locks(room_id, seat_number, muted, updated_by, updated_at)
+           VALUES ($1, $2, $3, $4, NOW())
+           ON CONFLICT (room_id, seat_number) DO UPDATE SET muted = EXCLUDED.muted, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+          [room.id, seatNumber, muted, req.user.id]
+        );
+        const occupantId = occupant.rows[0]?.user_id || null;
+        await client.query("COMMIT");
+        if (occupantId) {
+          try {
+            const lkUrl = process.env.LIVEKIT_URL;
+            const lkKey = process.env.LIVEKIT_API_KEY;
+            const lkSecret = process.env.LIVEKIT_API_SECRET;
+            if (lkUrl && lkKey && lkSecret) {
+              const httpUrl = lkUrl.replace(/^wss:/, "https:").replace(/^ws:/, "http:");
+              const lk = new RoomServiceClient(httpUrl, lkKey, lkSecret);
+              const participants = await lk.listParticipants(room.id);
+              const participant = participants.find(p => p.identity === occupantId);
+              for (const track of (participant?.tracks || [])) {
+                if (track.type === 0 || String(track.type).toLowerCase().includes("audio")) {
+                  await lk.mutePublishedTrack(room.id, occupantId, track.sid, muted);
+                }
+              }
+            }
+          } catch (lkError) {
+            console.error("LiveKit remote mute failed:", lkError);
+            return res.status(502).json({ message: "Seat mute lock saved, but LiveKit mute failed. Please retry." });
+          }
+        }
+        return res.json({ message: muted ? "Seat microphone muted" : "Seat microphone unmuted", seatNumber, muted, targetUserId: occupantId });
       }
       if (action === "block_seat") {
         const occupied = await client.query(
