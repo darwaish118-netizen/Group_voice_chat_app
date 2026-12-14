@@ -13,8 +13,8 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_svga_easyplayer/flutter_svga_easyplayer.dart';
 import 'package:video_player/video_player.dart';
 import 'package:livekit_client/livekit_client.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 const String apiBaseUrl =
     'https://mindo-voice-chat-server.onrender.com';
@@ -2189,10 +2189,12 @@ body: Container(
 class HomeScreen
     extends StatefulWidget {
   final String token;
+  final String? minimizedRoomCoverUrl;
 
   const HomeScreen({
     super.key,
     required this.token,
+    this.minimizedRoomCoverUrl,
   });
 
   @override
@@ -2211,10 +2213,12 @@ class _HomeScreenState
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _sendGlobalPresenceHeartbeat();
-    _globalPresenceTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+    if (widget.minimizedRoomCoverUrl == null) {
       _sendGlobalPresenceHeartbeat();
-    });
+      _globalPresenceTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+        _sendGlobalPresenceHeartbeat();
+      });
+    }
   }
 
   Future<void> _sendGlobalPresenceHeartbeat() async {
@@ -2235,6 +2239,7 @@ class _HomeScreenState
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (widget.minimizedRoomCoverUrl != null) return;
     if (state == AppLifecycleState.resumed) {
       _sendGlobalPresenceHeartbeat();
     } else if (state == AppLifecycleState.paused ||
@@ -2248,7 +2253,7 @@ class _HomeScreenState
   void dispose() {
     _globalPresenceTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
-    _endGlobalPresence();
+    if (widget.minimizedRoomCoverUrl == null) _endGlobalPresence();
     super.dispose();
   }
 
@@ -2275,7 +2280,9 @@ final pages = [
   ),
 ];
 
-    return Scaffold(
+    return Stack(
+      children: [
+        Scaffold(
       extendBodyBehindAppBar: selectedIndex == 3,
       appBar: selectedIndex == 0 ? null : AppBar(
         toolbarHeight: selectedIndex == 3 ? 48 : null,
@@ -2336,6 +2343,22 @@ bottomNavigationBar: SafeArea(
     ),
   ),
 ),
+        ),
+        if (widget.minimizedRoomCoverUrl != null)
+          Positioned.fill(
+            child: _MindoFloatingRoomOverlay(
+            coverImageUrl: widget.minimizedRoomCoverUrl!,
+            onOpen: () => Navigator.of(context).pop(),
+            onExit: () {
+              final navigator = Navigator.of(context);
+              navigator.pop();
+              Future<void>.delayed(const Duration(milliseconds: 350), () {
+                if (navigator.canPop()) navigator.pop();
+              });
+            },
+          ),
+          ),
+      ],
     );
   }
 
@@ -2435,6 +2458,160 @@ bottomNavigationBar: SafeArea(
 // ROOMS
 // ============================================================
 
+
+class _MindoFloatingRoomOverlay extends StatefulWidget {
+  final String coverImageUrl;
+  final VoidCallback onOpen;
+  final VoidCallback onExit;
+
+  const _MindoFloatingRoomOverlay({
+    required this.coverImageUrl,
+    required this.onOpen,
+    required this.onExit,
+  });
+
+  @override
+  State<_MindoFloatingRoomOverlay> createState() => _MindoFloatingRoomOverlayState();
+}
+
+class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay>
+    with SingleTickerProviderStateMixin {
+  Offset _position = const Offset(0, 0);
+  late final AnimationController _waveController;
+  bool _positionInitialized = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _waveController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 850),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _waveController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const width = 258.0;
+    const height = 110.0;
+    return LayoutBuilder(builder: (context, constraints) {
+      if (!_positionInitialized) {
+        _position = Offset(
+          math.max(8.0, constraints.maxWidth - width - 8).toDouble(),
+          math.max(90.0, constraints.maxHeight * .56).toDouble(),
+        );
+        _positionInitialized = true;
+      }
+      final left = _position.dx.clamp(0.0, math.max(0.0, constraints.maxWidth - width)).toDouble();
+      final top = _position.dy.clamp(0.0, math.max(0.0, constraints.maxHeight - height)).toDouble();
+      return Stack(
+        children: [
+          Positioned(
+        left: left,
+        top: top,
+        width: width,
+        height: height,
+        child: GestureDetector(
+          onPanUpdate: (details) {
+            setState(() {
+              _position = Offset(
+                (_position.dx + details.delta.dx).clamp(0.0, math.max(0.0, constraints.maxWidth - width)).toDouble(),
+                (_position.dy + details.delta.dy).clamp(0.0, math.max(0.0, constraints.maxHeight - height)).toDouble(),
+              );
+            });
+          },
+          onTap: widget.onOpen,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // The real room DP is rendered behind the PNG's transparent circular opening.
+              Positioned(
+                left: 20,
+                top: 22,
+                width: 66,
+                height: 66,
+                child: ClipOval(
+                  child: widget.coverImageUrl.trim().isEmpty
+                      ? Container(color: const Color(0xFF28104A), child: const Icon(Icons.graphic_eq, color: Colors.white, size: 30))
+                      : Image.network(widget.coverImageUrl, fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Container(color: const Color(0xFF28104A), child: const Icon(Icons.graphic_eq, color: Colors.white, size: 30))),
+                ),
+              ),
+              // Flutter draws all live waveform bars; the PNG itself stays clean.
+              Positioned(
+                left: 94,
+                top: 35,
+                width: 112,
+                height: 40,
+                child: IgnorePointer(
+                  child: AnimatedBuilder(
+                    animation: _waveController,
+                    builder: (_, __) => CustomPaint(
+                      painter: _MindoFloatingWavePainter(_waveController.value),
+                    ),
+                  ),
+                ),
+              ),
+              Image.asset('assets/room_frames/home_screen_floating_window.png', fit: BoxFit.fill),
+              // Dedicated hit target aligned over the red X embedded in the PNG.
+              Positioned(
+                right: 7,
+                top: 24,
+                width: 49,
+                height: 55,
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: widget.onExit,
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+          ),
+        ],
+      );
+    });
+  }
+}
+
+class _MindoFloatingWavePainter extends CustomPainter {
+  final double phase;
+  _MindoFloatingWavePainter(this.phase);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const count = 21;
+    final centerY = size.height / 2;
+    final barWidth = 3.2;
+    final gap = (size.width - count * barWidth) / (count - 1);
+    for (var i = 0; i < count; i++) {
+      final x = i * (barWidth + gap);
+      final envelope = math.sin((i / (count - 1)) * math.pi);
+      final motion = .28 + .72 * ((math.sin(phase * math.pi * 2 + i * .62) + 1) / 2);
+      final barHeight = 5 + envelope * motion * (size.height * .78);
+      final rect = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(x + barWidth / 2, centerY), width: barWidth, height: barHeight),
+        const Radius.circular(3),
+      );
+      final color = Color.lerp(const Color(0xFFFF45D2), const Color(0xFF25D9FF), i / (count - 1))!;
+      final paint = Paint()..color = color..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.2);
+      canvas.drawRRect(rect, paint);
+      canvas.drawRRect(rect, Paint()..color = color.withOpacity(.95));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _MindoFloatingWavePainter oldDelegate) => oldDelegate.phase != phase;
+}
 
 class EventsScreen extends StatelessWidget {
   const EventsScreen({super.key});
@@ -8699,11 +8876,15 @@ class _VoiceRoomScreenState
         });
       })
       ..on<TrackSubscribedEvent>((event) async {
-        if (!speakerOn && event.track is RemoteAudioTrack) {
+        if (event.track is RemoteAudioTrack) {
           try {
-            await event.track.disable();
+            if (speakerOn) {
+              await event.track.enable();
+            } else {
+              await event.track.disable();
+            }
           } catch (e) {
-            debugPrint('Mute newly subscribed room audio failed: $e');
+            debugPrint('Applying room speaker state to newly subscribed audio failed: $e');
           }
         }
       });
@@ -8805,15 +8986,11 @@ class _VoiceRoomScreenState
       final shouldRestoreMic = wasAlreadyConnected ? microphoneOn : true;
 
       final room = Room();
-      // Attach the room event listener BEFORE connecting. LiveKit may subscribe
-      // to existing participants' tracks during connect; registering afterwards
-      // can miss the initial TrackSubscribed events for users already in-room.
-      _listenToLiveKitSpeaking(room);
       try {
         await room
             .connect(serverUrl, liveKitToken)
             .timeout(const Duration(seconds: 20));
-        _startMicEnabled = shouldRestoreMic && micPermission.isGranted;
+        _startMicEnabled = shouldRestoreMic && micPermission.isGranted && canPublish && !_currentUserSeatIsMuted;
         if (_startMicEnabled) {
           await room.localParticipant
               ?.setMicrophoneEnabled(true)
@@ -8834,8 +9011,7 @@ class _VoiceRoomScreenState
       _liveKitCanPublish = canPublish;
       _liveKitStarted = true;
       _liveKitError = null;
-      // Apply the user's local speaker preference to tracks that were already
-      // subscribed when connect() completed.
+      _listenToLiveKitSpeaking(room);
       await _applyLocalSpeakerMute(room);
       setState(() => microphoneOn = _startMicEnabled);
     } catch (e) {
@@ -8851,6 +9027,19 @@ class _VoiceRoomScreenState
   }
 
   Future<void> _toggleRoomMicrophone() async {
+    // A seat mute lock is authoritative even if a reconnect or delayed state
+    // update temporarily leaves the local mic UI looking enabled.
+    if (_currentUserSeatIsMuted) {
+      final activeRoom = _liveKitRoom;
+      try {
+        await activeRoom?.localParticipant?.setMicrophoneEnabled(false);
+      } catch (e) {
+        debugPrint('Enforcing muted seat failed: $e');
+      }
+      if (mounted) setState(() => microphoneOn = false);
+      _roomMessage('This seat is muted by the room owner or moderator.');
+      return;
+    }
     var room = _liveKitRoom;
     if (room == null || !_liveKitStarted) {
       if (_liveKitConnecting) return;
@@ -8866,6 +9055,18 @@ class _VoiceRoomScreenState
 
 
     final next = !microphoneOn;
+    if (next) {
+      final ownSeatEntry = seatMembers.entries.where((entry) =>
+        entry.value['id']?.toString() == currentUserId
+      ).cast<MapEntry<int, Map<String, dynamic>>?>().firstWhere(
+        (entry) => entry != null,
+        orElse: () => null,
+      );
+      if (ownSeatEntry != null && mutedSeatNumbers.contains(ownSeatEntry.key)) {
+        _roomMessage('Your seat microphone is muted by the room owner or moderator.');
+        return;
+      }
+    }
     try {
       if (next) {
         // Permission is requested on Login/Create Account only.
@@ -8938,11 +9139,39 @@ class _VoiceRoomScreenState
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      // Screen lock/background: stop publishing the local mic, but keep the
+      // LiveKit room connected so incoming speaker audio can continue.
+      final room = _liveKitRoom;
+      room?.localParticipant?.setMicrophoneEnabled(false).catchError((e) {
+        debugPrint('Stopping microphone while app is backgrounded failed: $e');
+      });
+      if (mounted && microphoneOn) setState(() => microphoneOn = false);
+    } else if (state == AppLifecycleState.resumed) {
+      // Do not auto-enable the microphone after the phone is unlocked.
+      WakelockPlus.enable();
+    }
+  }
+
+  Future<void> _minimizeRoom() async {
+    await WakelockPlus.disable();
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => HomeScreen(
+        token: widget.token,
+        minimizedRoomCoverUrl: widget.coverImageUrl ?? '',
+      ),
+    ));
+    if (mounted) await WakelockPlus.enable();
+  }
+
+  @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    WakelockPlus.disable().catchError((error) {
-      debugPrint('Could not restore normal screen timeout: $error');
-    });
+    WakelockPlus.disable();
     _voiceWaveController.dispose();
     _presenceHeartbeat?.cancel();
     _reactionPoll?.cancel();
@@ -8957,6 +9186,7 @@ class _VoiceRoomScreenState
   }
 
 final Map<int, Map<String, dynamic>> seatMembers = {};
+final Set<int> mutedSeatNumbers = <int>{};
 int roomMemberCount = 0;
 int roomListenerCount = 0;
 int roomOccupiedMemberCount = 0;
@@ -8968,6 +9198,19 @@ Map<String, dynamic>? currentRoomUser;
 bool get _isRoomOwner => currentRoomRole == 'owner';
 bool get _isRoomModerator => currentRoomRole == 'moderator';
 bool get _canModerate => _isRoomOwner || _isRoomModerator;
+
+int? get _currentUserSeatNumber {
+  if (currentUserId == null) return null;
+  for (final entry in seatMembers.entries) {
+    if (entry.value['id']?.toString() == currentUserId) return entry.key;
+  }
+  return null;
+}
+
+bool get _currentUserSeatIsMuted {
+  final seatNumber = _currentUserSeatNumber;
+  return seatNumber != null && mutedSeatNumbers.contains(seatNumber);
+}
 
 void _roomMessage(String message) {
   if (!mounted) return;
@@ -9026,6 +9269,12 @@ Future<void> _runRoomAction(
     await loadRoomMembers();
     _roomMessage('Action completed.');
   } catch (e) {
+    // The server persists a seat mute lock before applying the LiveKit track
+    // mute. Refresh regardless so the mic-off badge and local lock are visible
+    // even if the LiveKit moderation API reports a transient error.
+    if (action == 'mute_mic' || action == 'unmute_mic') {
+      await loadRoomMembers();
+    }
     _roomMessage(e.toString().replaceFirst('Exception: ', ''));
   }
 }
@@ -9054,7 +9303,7 @@ void _showSeatActionSheet({
       actions.addAll([
         {'label': 'Join Seat', 'icon': Icons.event_seat_rounded, 'action': 'join_seat'},
         {'label': 'Invite him/her to take mic', 'icon': Icons.record_voice_over_rounded, 'action': 'invite_to_mic'},
-        {'label': 'Mute Mic', 'icon': Icons.mic_off_rounded, 'action': 'mute_mic'},
+        {'label': mutedSeatNumbers.contains(seatNumber) ? 'Unmute Mic' : 'Mute Mic', 'icon': mutedSeatNumbers.contains(seatNumber) ? Icons.mic_rounded : Icons.mic_off_rounded, 'action': mutedSeatNumbers.contains(seatNumber) ? 'unmute_mic' : 'mute_mic'},
         {'label': 'Block Seat', 'icon': Icons.lock_rounded, 'action': 'block_seat'},
       ]);
     } else {
@@ -9070,7 +9319,7 @@ void _showSeatActionSheet({
     }
     actions.addAll([
       {'label': 'Kick Out User', 'icon': Icons.logout_rounded, 'action': 'kick_user'},
-      {'label': 'Mute Mic', 'icon': Icons.mic_off_rounded, 'action': 'mute_mic'},
+      {'label': mutedSeatNumbers.contains(seatNumber) ? 'Unmute Mic' : 'Mute Mic', 'icon': mutedSeatNumbers.contains(seatNumber) ? Icons.mic_rounded : Icons.mic_off_rounded, 'action': mutedSeatNumbers.contains(seatNumber) ? 'unmute_mic' : 'mute_mic'},
       {'label': 'Remove from Seat', 'icon': Icons.event_seat_rounded, 'action': 'remove_from_seat'},
     ]);
   } else {
@@ -9118,10 +9367,6 @@ void _showSeatActionSheet({
               onTap: () {
                 Navigator.pop(sheetContext);
                 final action = item['action'] as String;
-                if (action == 'mute_mic') {
-                  _roomMessage('Actual voice mute needs RTC voice integration; it is not enabled yet.');
-                  return;
-                }
                 if (action == 'invite_to_mic') {
                   _roomMessage('Mic invitations need the room notification flow; not connected yet.');
                   return;
@@ -9204,6 +9449,12 @@ Future<void> loadRoomMembers() async {
       currentRoomUser = Map<String, dynamic>.from(currentUser);
     }
     final Set<int> updatedBlocked = <int>{};
+    final Set<int> updatedMuted = <int>{};
+    for (final seat in seats) {
+      if (seat['isMuted'] == true || seat['is_muted'] == true) {
+        updatedMuted.add(int.parse(seat['seatNumber'].toString()));
+      }
+    }
     for (final seat in seats) {
       if (seat['isBlocked'] == true) {
         updatedBlocked.add(int.parse(seat['seatNumber'].toString()));
@@ -9227,11 +9478,24 @@ Future<void> loadRoomMembers() async {
         blockedSeatNumbers
           ..clear()
           ..addAll(updatedBlocked);
+        mutedSeatNumbers
+          ..clear()
+          ..addAll(updatedMuted);
         roomMemberCount = updatedRoomMemberCount;
         roomListenerCount = updatedRoomListenerCount;
         roomOccupiedMemberCount = updatedRoomOccupiedCount;
       });
-      final hasApprovedSeatNow = _hasApprovedMicSeat;
+      final hasApprovedSeatNow = _hasApprovedMicSeat && !_currentUserSeatIsMuted;
+      if (_currentUserSeatIsMuted) {
+        try {
+          await _liveKitRoom?.localParticipant?.setMicrophoneEnabled(false);
+        } catch (e) {
+          debugPrint('Applying muted-seat lock failed: $e');
+        }
+        if (mounted && microphoneOn) {
+          setState(() => microphoneOn = false);
+        }
+      }
       // Taking a seat must not mute the user's microphone. Preserve the
       // current mic state; only the server publish grant may require reconnect.
       // Keep the server-issued LiveKit publish grant in sync with the actual
@@ -9250,10 +9514,7 @@ Future<void> loadRoomMembers() async {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // Keep the display awake only while the voice-room route is mounted.
-    WakelockPlus.enable().catchError((error) {
-      debugPrint('Could not keep room screen awake: $error');
-    });
+    WakelockPlus.enable();
     _voiceWaveController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 650),
@@ -9860,7 +10121,7 @@ actions: [
                     ),
                     onTap: () {
                       Navigator.pop(context);
-                      Navigator.pop(context);
+                      _minimizeRoom();
                     },
                   ),
 
@@ -10251,6 +10512,17 @@ child: Column(
                       ? const Icon(Icons.person, color: Colors.white, size: 32)
                       : null,
                 ),
+                if (mutedSeatNumbers.contains(index + 1))
+                  Positioned(
+                    right: -3,
+                    bottom: -2,
+                    child: Container(
+                      width: 19,
+                      height: 19,
+                      decoration: BoxDecoration(color: const Color(0xFFE53935), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 1.4)),
+                      child: const Icon(Icons.mic_off_rounded, color: Colors.white, size: 12),
+                    ),
+                  ),
               if (memberId.isNotEmpty && _activeReactions[memberId] != null)
                 Positioned(
                   top: -34,
@@ -10303,16 +10575,45 @@ child: Column(
         }
 
         // Empty: display the royal chair at the same 48px diameter as an occupied user's DP.
-        return Image.asset(
-          'assets/room_screen_royal_chair.png',
+        return SizedBox(
           width: 48,
           height: 48,
-          fit: BoxFit.contain,
-          filterQuality: FilterQuality.high,
-          errorBuilder: (_, __, ___) => const Icon(
-            Icons.event_seat_rounded,
-            color: Color(0xFFFFD36A),
-            size: 42,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: Image.asset(
+                  'assets/room_screen_royal_chair.png',
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.high,
+                  errorBuilder: (_, __, ___) => const Icon(
+                    Icons.event_seat_rounded,
+                    color: Color(0xFFFFD36A),
+                    size: 42,
+                  ),
+                ),
+              ),
+              if (mutedSeatNumbers.contains(index + 1))
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: Container(
+                    width: 21,
+                    height: 21,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE53935),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 1.4),
+                      boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 3)],
+                    ),
+                    child: const Icon(
+                      Icons.mic_off_rounded,
+                      color: Colors.white,
+                      size: 13,
+                    ),
+                  ),
+                ),
+            ],
           ),
         );
       },
@@ -10395,7 +10696,7 @@ Container(
             if (!speakerOn)
               Positioned(
                 left: width * ((455 / 2172) + 0.01) - 12.6072,
-                top: height * (545 / 724) - 12.36,
+                top: height * (545 / 724 + 0.01) - 12.36,
                 width: 24.72,
                 height: 24.72,
                 child: IgnorePointer(
@@ -10442,8 +10743,8 @@ Container(
               ),
             if (!microphoneOn)
               Positioned(
-                left: width * ((710 / 2172) + 0.01) - 12.6072,
-                top: height * (545 / 724) - 12.36,
+                left: width * ((710 / 2172) + 0.02) - 12.6072,
+                top: height * (545 / 724 + 0.01) - 12.36,
                 width: 24.72,
                 height: 24.72,
                 child: IgnorePointer(
