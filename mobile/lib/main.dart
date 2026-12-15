@@ -2214,10 +2214,11 @@ class _HomeScreenState
 
   Future<void> _exitMinimizedRoom() async {
     if (_isClosingMinimizedRoom) return;
-    _isClosingMinimizedRoom = true;
+    setState(() => _isClosingMinimizedRoom = true);
 
-    // The floating X is a real room exit, not just a navigation close.
-    // Release the user's server-side seat before disposing the room route.
+    // Let the floating chip fade/scale away before closing its route.
+    await Future.delayed(const Duration(milliseconds: 170));
+
     final roomId = widget.minimizedRoomId;
     if (roomId != null && roomId.isNotEmpty) {
       try {
@@ -2228,7 +2229,22 @@ class _HomeScreenState
     }
 
     if (!mounted) return;
-    Navigator.of(context).popUntil((route) => route.isFirst);
+    final navigator = Navigator.of(context);
+    final currentRoute = ModalRoute.of(context);
+
+    // Remove the VoiceRoomScreen underneath without playing its reverse
+    // transition. Otherwise popUntil briefly reveals the room again.
+    if (currentRoute != null && navigator.canPop()) {
+      try {
+        navigator.removeRouteBelow(currentRoute);
+      } catch (e) {
+        debugPrint('Removing minimized room route failed: $e');
+      }
+    }
+
+    if (mounted && navigator.canPop()) {
+      navigator.pop();
+    }
   }
 
   @override
@@ -2368,11 +2384,21 @@ bottomNavigationBar: SafeArea(
         ),
         if (widget.minimizedRoomCoverUrl != null)
           Positioned.fill(
-            child: _MindoFloatingRoomOverlay(
-            coverImageUrl: widget.minimizedRoomCoverUrl!,
-            onOpen: () => Navigator.of(context).pop(),
-            onExit: _exitMinimizedRoom,
-          ),
+            child: AnimatedOpacity(
+              opacity: _isClosingMinimizedRoom ? 0 : 1,
+              duration: const Duration(milliseconds: 170),
+              curve: Curves.easeOut,
+              child: AnimatedScale(
+                scale: _isClosingMinimizedRoom ? 0.92 : 1,
+                duration: const Duration(milliseconds: 170),
+                curve: Curves.easeOut,
+                child: _MindoFloatingRoomOverlay(
+                  coverImageUrl: widget.minimizedRoomCoverUrl!,
+                  onOpen: () => Navigator.of(context).pop(),
+                  onExit: _exitMinimizedRoom,
+                ),
+              ),
+            ),
           ),
       ],
     );
@@ -2514,7 +2540,9 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay>
   @override
   Widget build(BuildContext context) {
     const width = 258.0;
-    const height = 110.0;
+    // Match the source PNG's intrinsic 1920:819 aspect ratio so Flutter
+    // never stretches the artwork horizontally or vertically.
+    const height = width * 819 / 1920;
     return LayoutBuilder(builder: (context, constraints) {
       if (!_positionInitialized) {
         _position = Offset(
@@ -2558,7 +2586,11 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay>
                           errorBuilder: (_, __, ___) => Container(color: const Color(0xFF28104A), child: const Icon(Icons.graphic_eq, color: Colors.white, size: 30))),
                 ),
               ),
-              Image.asset('assets/room_frames/home_screen_floating_window.png', fit: BoxFit.fill),
+              Image.asset(
+                'assets/room_frames/home_screen_floating_window.png',
+                fit: BoxFit.contain,
+                alignment: Alignment.center,
+              ),
               // Flutter draws the live waveform above the clean PNG bar.
               Positioned(
                 // Keep the waveform centered in its original bar area while
@@ -2765,6 +2797,17 @@ class _RoomsScreenState extends State<RoomsScreen> {
     super.initState();
     loadRooms();
     loadMineData();
+  }
+
+  void _recordRoomVisitInBackground(String roomId, String label) {
+    // Room navigation should not wait for analytics/history and Mine refresh.
+    unawaited(
+      api.recordRoomVisit(widget.token, roomId).then<void>((_) async {
+        if (mounted) await loadMineData();
+      }).catchError((Object error) {
+        debugPrint('$label visit history save failed: $error');
+      }),
+    );
   }
 
   // Called by the main bottom navigation when Rooms is tapped again.
@@ -3501,13 +3544,8 @@ try {
     final avatar = (room['owner_avatar_url'] ?? room['avatar_url'] ?? '').toString();
     return GestureDetector(
       onTap: () async {
-        try {
-          await api.recordRoomVisit(widget.token, internalRoomId);
-          await loadMineData();
-        } catch (error) {
-          debugPrint('My room visit history save failed: $error');
-        }
         if (!mounted) return;
+        _recordRoomVisitInBackground(internalRoomId, 'My room');
         await Navigator.push(context, MaterialPageRoute(builder: (_) => VoiceRoomScreen(
           token: widget.token, roomId: internalRoomId,
           ownerPublicUid: (room['owner_public_uid'] ?? '').toString(),
@@ -3565,13 +3603,8 @@ try {
       final internalId = (room['id'] ?? '').toString();
       final displayId = (room['owner_public_uid'] ?? room['public_uid'] ?? room['room_public_uid'] ?? '').toString();
       return GestureDetector(onTap: () async {
-        try {
-          await api.recordRoomVisit(widget.token, internalId);
-          await loadMineData();
-        } catch (error) {
-          debugPrint('Room visit history save failed: $error');
-        }
         if (!mounted) return;
+        _recordRoomVisitInBackground(internalId, 'Room');
         await Navigator.push(context, MaterialPageRoute(builder: (_) => VoiceRoomScreen(token: widget.token, roomId: internalId, ownerPublicUid: (room['owner_public_uid'] ?? '').toString(), roomName: name, coverImageUrl: cover.isEmpty ? null : cover, seatCount: int.tryParse(room['seat_count']?.toString() ?? '') ?? 10)));
       }, child: Container(margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.all(9), decoration: BoxDecoration(color: const Color(0xFF241332), borderRadius: BorderRadius.circular(17), border: Border.all(color: const Color(0xFF8B4AB2).withOpacity(.65))), child: Row(children: [
         ClipRRect(borderRadius: BorderRadius.circular(12), child: cover.isEmpty ? SizedBox(width: 72, height: 72, child: _roomCoverFallback()) : Image.network(cover, width: 72, height: 72, fit: BoxFit.cover, errorBuilder: (_, __, ___) => SizedBox(width: 72, height: 72, child: _roomCoverFallback()))),
@@ -3601,13 +3634,8 @@ try {
 
     return GestureDetector(
       onTap: () async {
-        try {
-          await api.recordRoomVisit(widget.token, id);
-          await loadMineData();
-        } catch (error) {
-          debugPrint('Popular room visit history save failed: $error');
-        }
         if (!mounted) return;
+        _recordRoomVisitInBackground(id, 'Popular room');
         await Navigator.push(context, MaterialPageRoute(builder: (_) => VoiceRoomScreen(
           token: widget.token,
           roomId: id,
@@ -8785,6 +8813,7 @@ class _VoiceRoomScreenState
   late final AnimationController _voiceWaveController;
   bool _liveKitConnecting = false;
   bool _isMinimizingRoom = false;
+  bool _isExitingRoom = false;
   bool _liveKitCanPublish = false;
   bool _liveKitStarted = false;
   String? _liveKitError;
@@ -9173,6 +9202,29 @@ class _VoiceRoomScreenState
       // Do not auto-enable the microphone after the phone is unlocked.
       WakelockPlus.enable();
     }
+  }
+
+  Future<void> _exitRoomToHome() async {
+    if (_isExitingRoom || !mounted) return;
+    _isExitingRoom = true;
+
+    // Leave the room directly. Keep server seat/presence cleanup and
+    // LiveKit disconnect, but do not show an extra confirmation popup.
+    try {
+      await api.leaveRoom(widget.token, widget.roomId);
+    } catch (e) {
+      debugPrint('Room leave request failed: $e');
+    }
+
+    await _endPresence();
+    await WakelockPlus.disable();
+    if (!mounted) return;
+
+    // The room is pushed on top of HomeScreen; pop only this route so the
+    // existing Home/Rooms state is revealed without rebuilding or flashing
+    // an intermediate room screen.
+    final navigator = Navigator.of(context, rootNavigator: true);
+    if (navigator.canPop()) navigator.pop();
   }
 
   Future<void> _minimizeRoom() async {
@@ -10206,83 +10258,11 @@ actions: [
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    onTap: () {
-                      // Keep a handle to the app's root navigator before the
-                      // room-options bottom sheet is dismissed. The old code
-                      // reused the bottom-sheet BuildContext after popping it,
-                      // which could leave the VoiceRoomScreen route visible.
-                      final roomNavigator = Navigator.of(
-                        context,
-                        rootNavigator: true,
-                      );
+                    onTap: () async {
+                      // Close the options sheet first, then leave directly.
                       Navigator.pop(context);
-
-                      showDialog(
-                        context: context,
-                        useRootNavigator: true,
-                        builder: (dialogContext) {
-                          return AlertDialog(
-                            backgroundColor:
-                                const Color(0xFF211A35),
-                            title: const Text(
-                              'Exit Room?',
-                              style: TextStyle(
-                                color: Colors.white,
-                              ),
-                            ),
-                            content: const Text(
-                              'Are you sure you want to leave this room?',
-                              style: TextStyle(
-                                color: Colors.white70,
-                              ),
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () {
-                                  Navigator.pop(dialogContext);
-                                },
-                                child: const Text('Cancel'),
-                              ),
-                              TextButton(
-                                onPressed: () async {
-                                  // Close the confirmation first, then release
-                                  // the seat/presence and LiveKit connection.
-                                  Navigator.of(
-                                    dialogContext,
-                                    rootNavigator: true,
-                                  ).pop();
-
-                                  try {
-                                    await api.leaveRoom(
-                                      widget.token,
-                                      widget.roomId,
-                                    );
-                                  } catch (e) {
-                                    debugPrint('Room leave request failed: $e');
-                                  }
-
-                                  await _endPresence();
-
-                                  // Return to Home instead of only popping a
-                                  // nested/modal route and leaving the room UI
-                                  // open with the user's seat already cleared.
-                                  if (mounted) {
-                                    roomNavigator.popUntil(
-                                      (route) => route.isFirst,
-                                    );
-                                  }
-                                },
-                                child: const Text(
-                                  'Exit',
-                                  style: TextStyle(
-                                    color: Colors.redAccent,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          );
-                        },
-                      );
+                      await Future.delayed(const Duration(milliseconds: 180));
+                      if (mounted) await _exitRoomToHome();
                     },
                   ),
 
