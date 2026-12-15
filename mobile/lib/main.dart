@@ -2350,11 +2350,10 @@ bottomNavigationBar: SafeArea(
             coverImageUrl: widget.minimizedRoomCoverUrl!,
             onOpen: () => Navigator.of(context).pop(),
             onExit: () {
+              // Remove the minimized HomeScreen and the room route together.
+              // This avoids the visible double-pop / second-screen flash.
               final navigator = Navigator.of(context);
-              navigator.pop();
-              Future<void>.delayed(const Duration(milliseconds: 350), () {
-                if (navigator.canPop()) navigator.pop();
-              });
+              navigator.popUntil((route) => route.isFirst);
             },
           ),
           ),
@@ -2532,7 +2531,7 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay>
               // The real room DP is rendered behind the PNG's transparent circular opening.
               Positioned(
                 left: 20,
-                top: 22,
+                top: 25.3,
                 width: 66,
                 height: 66,
                 child: ClipOval(
@@ -2542,7 +2541,8 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay>
                           errorBuilder: (_, __, ___) => Container(color: const Color(0xFF28104A), child: const Icon(Icons.graphic_eq, color: Colors.white, size: 30))),
                 ),
               ),
-              // Flutter draws all live waveform bars; the PNG itself stays clean.
+              Image.asset('assets/room_frames/home_screen_floating_window.png', fit: BoxFit.fill),
+              // Flutter draws the live waveform above the clean PNG bar.
               Positioned(
                 left: 94,
                 top: 35,
@@ -2557,7 +2557,6 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay>
                   ),
                 ),
               ),
-              Image.asset('assets/room_frames/home_screen_floating_window.png', fit: BoxFit.fill),
               // Dedicated hit target aligned over the red X embedded in the PNG.
               Positioned(
                 right: 7,
@@ -8766,6 +8765,7 @@ class _VoiceRoomScreenState
   final Set<String> _activeSpeakerIds = <String>{};
   late final AnimationController _voiceWaveController;
   bool _liveKitConnecting = false;
+  bool _isMinimizingRoom = false;
   bool _liveKitCanPublish = false;
   bool _liveKitStarted = false;
   String? _liveKitError;
@@ -9157,15 +9157,23 @@ class _VoiceRoomScreenState
   }
 
   Future<void> _minimizeRoom() async {
+    if (_isMinimizingRoom || !mounted) return;
+    _isMinimizingRoom = true;
     await WakelockPlus.disable();
-    if (!mounted) return;
+    if (!mounted) {
+      _isMinimizingRoom = false;
+      return;
+    }
     await Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => HomeScreen(
         token: widget.token,
         minimizedRoomCoverUrl: widget.coverImageUrl ?? '',
       ),
     ));
-    if (mounted) await WakelockPlus.enable();
+    if (mounted) {
+      await WakelockPlus.enable();
+      _isMinimizingRoom = false;
+    }
   }
 
   @override
@@ -9267,7 +9275,6 @@ Future<void> _runRoomAction(
       },
     );
     await loadRoomMembers();
-    _roomMessage('Action completed.');
   } catch (e) {
     // The server persists a seat mute lock before applying the LiveKit track
     // mute. Refresh regardless so the mic-off badge and local lock are visible
@@ -9932,7 +9939,12 @@ Future<void> loadRoomMembers() async {
   Widget build(
     BuildContext context,
   ) {
-    return Scaffold(
+    return PopScope<void>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _minimizeRoom();
+      },
+      child: Scaffold(
       backgroundColor:
           const Color(0xFF211A35),
       appBar: AppBar(
@@ -11061,9 +11073,11 @@ Container(
             ),
         ],
       ),
+    ),
+      ),
     );
   }
-    
+
 Widget _roomButton({
   required IconData icon,
   required String label,
