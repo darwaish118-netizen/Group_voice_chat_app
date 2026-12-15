@@ -2537,8 +2537,12 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
         );
         _positionInitialized = true;
       }
-      final left = _position.dx.clamp(0.0, math.max(0.0, constraints.maxWidth - width)).toDouble();
-      final top = _position.dy.clamp(0.0, math.max(0.0, constraints.maxHeight - height)).toDouble();
+      final maxLeft = math.max(0.0, constraints.maxWidth - width);
+      final maxTop = math.max(0.0, constraints.maxHeight - height);
+      // Use the full available width: x=0 is the left edge and x=maxLeft
+      // places the complete floating window flush against the right edge.
+      final left = _position.dx.clamp(0.0, maxLeft).toDouble();
+      final top = _position.dy.clamp(0.0, maxTop).toDouble();
       return Stack(
         children: [
           Positioned(
@@ -2553,8 +2557,8 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
               // Clamp the complete floating-window bounds to the available screen area,
               // allowing it to reach both the left and right edges without a dead gap.
               _position = Offset(
-                (_position.dx + details.delta.dx).clamp(0.0, math.max(0.0, constraints.maxWidth - width)).toDouble(),
-                (_position.dy + details.delta.dy).clamp(0.0, math.max(0.0, constraints.maxHeight - height)).toDouble(),
+                (_position.dx + details.delta.dx).clamp(0.0, maxLeft).toDouble(),
+                (_position.dy + details.delta.dy).clamp(0.0, maxTop).toDouble(),
               );
             });
           },
@@ -2564,10 +2568,10 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
             children: [
               // The real room DP is rendered behind the PNG's transparent circular opening.
               Positioned(
-                // Keep the adjusted right-side position and move DP a further 15% down.
-                // Overall DP size remains at the previously approved +3% size.
-                left: 38,
-                top: 53,
+                // Shift DP a further 5% right and 5% up within the floating frame.
+                // Existing approved DP size remains unchanged.
+                left: 51,
+                top: 45,
                 width: 68,
                 height: 68,
                 child: ClipOval(
@@ -2719,6 +2723,16 @@ class RoomsScreen
 }
 
 class _RoomsScreenState extends State<RoomsScreen> {
+  // Keep the last successful Home data available when the minimized-room
+  // HomeScreen is opened. This prevents a second full-screen spinner while
+  // the background refresh runs.
+  static String? _homeCacheToken;
+  static List<dynamic>? _cachedRooms;
+  static List<dynamic>? _cachedFollowedRooms;
+  static List<dynamic>? _cachedLatestRooms;
+  static Map<String, dynamic>? _cachedMyRoom;
+  static String _cachedAccountCountry = '';
+
   List<dynamic> rooms = [];
   List<dynamic> followedRooms = [];
   List<dynamic> latestRooms = [];
@@ -2737,8 +2751,21 @@ class _RoomsScreenState extends State<RoomsScreen> {
   @override
   void initState() {
     super.initState();
-    loadRooms();
-    loadMineData();
+    final hasHomeCache = _homeCacheToken == widget.token && _cachedRooms != null;
+    if (hasHomeCache) {
+      rooms = List<dynamic>.from(_cachedRooms!);
+      followedRooms = List<dynamic>.from(_cachedFollowedRooms ?? const []);
+      latestRooms = List<dynamic>.from(_cachedLatestRooms ?? const []);
+      myRoom = _cachedMyRoom == null ? null : Map<String, dynamic>.from(_cachedMyRoom!);
+      _myRoomLoadSucceeded = _cachedMyRoom != null;
+      _accountCountry = _cachedAccountCountry;
+      loading = false;
+      _mineDataLoading = false;
+    }
+    // Refresh cached data silently on minimize; show the initial loader only
+    // on a genuinely cold HomeScreen with no previously loaded room list.
+    loadRooms(showLoading: !hasHomeCache);
+    loadMineData(showLoading: !hasHomeCache);
   }
 
   void _recordRoomVisitInBackground(String roomId, String label) {
@@ -2763,8 +2790,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
     });
   }
 
-  Future<void> loadMineData() async {
-    if (mounted) setState(() => _mineDataLoading = true);
+  Future<void> loadMineData({bool showLoading = true}) async {
+    if (mounted && showLoading) setState(() => _mineDataLoading = true);
 
     // Load each Mine section independently. A failure in Follow must not
     // prevent My Room or Latest from being refreshed (and vice versa).
@@ -2798,13 +2825,20 @@ class _RoomsScreenState extends State<RoomsScreen> {
       final profile = results[3] is Map ? Map<String, dynamic>.from(results[3] as Map) : <String, dynamic>{};
       _accountCountry = (profile['country'] ?? profile['user']?['country'] ?? myRoom?['owner_country'] ?? '').toString().trim();
       _mineDataLoading = false;
+      _homeCacheToken = widget.token;
+      _cachedFollowedRooms = List<dynamic>.from(followedRooms);
+      _cachedLatestRooms = List<dynamic>.from(latestRooms);
+      _cachedMyRoom = myRoom == null ? null : Map<String, dynamic>.from(myRoom!);
+      _cachedAccountCountry = _accountCountry;
     });
   }
 
-  Future<void> loadRooms() async {
-    setState(() {
-      loading = true;
-    });
+  Future<void> loadRooms({bool showLoading = true}) async {
+    if (mounted && showLoading) {
+      setState(() {
+        loading = true;
+      });
+    }
 
     try {
       final result =
@@ -2815,6 +2849,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
       if (mounted) {
         setState(() {
           rooms = result;
+          _homeCacheToken = widget.token;
+          _cachedRooms = List<dynamic>.from(rooms);
         });
       }
     } catch (e) {
