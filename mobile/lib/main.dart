@@ -2190,11 +2190,13 @@ class HomeScreen
     extends StatefulWidget {
   final String token;
   final String? minimizedRoomCoverUrl;
+  final String? minimizedRoomId;
 
   const HomeScreen({
     super.key,
     required this.token,
     this.minimizedRoomCoverUrl,
+    this.minimizedRoomId,
   });
 
   @override
@@ -2208,6 +2210,26 @@ class _HomeScreenState
   final GlobalKey<_RoomsScreenState> _roomsScreenKey =
       GlobalKey<_RoomsScreenState>();
   Timer? _globalPresenceTimer;
+  bool _isClosingMinimizedRoom = false;
+
+  Future<void> _exitMinimizedRoom() async {
+    if (_isClosingMinimizedRoom) return;
+    _isClosingMinimizedRoom = true;
+
+    // The floating X is a real room exit, not just a navigation close.
+    // Release the user's server-side seat before disposing the room route.
+    final roomId = widget.minimizedRoomId;
+    if (roomId != null && roomId.isNotEmpty) {
+      try {
+        await api.leaveRoom(widget.token, roomId);
+      } catch (e) {
+        debugPrint('Minimized room leave request failed: $e');
+      }
+    }
+
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
 
   @override
   void initState() {
@@ -2349,12 +2371,7 @@ bottomNavigationBar: SafeArea(
             child: _MindoFloatingRoomOverlay(
             coverImageUrl: widget.minimizedRoomCoverUrl!,
             onOpen: () => Navigator.of(context).pop(),
-            onExit: () {
-              // Remove the minimized HomeScreen and the room route together.
-              // This avoids the visible double-pop / second-screen flash.
-              final navigator = Navigator.of(context);
-              navigator.popUntil((route) => route.isFirst);
-            },
+            onExit: _exitMinimizedRoom,
           ),
           ),
       ],
@@ -2544,10 +2561,12 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay>
               Image.asset('assets/room_frames/home_screen_floating_window.png', fit: BoxFit.fill),
               // Flutter draws the live waveform above the clean PNG bar.
               Positioned(
-                left: 94,
-                top: 35,
-                width: 112,
-                height: 40,
+                // Keep the waveform centered in its original bar area while
+                // reducing its horizontal length by 45% and height by 20%.
+                left: 119.2,
+                top: 39,
+                width: 61.6,
+                height: 32,
                 child: IgnorePointer(
                   child: AnimatedBuilder(
                     animation: _waveController,
@@ -9164,11 +9183,31 @@ class _VoiceRoomScreenState
       _isMinimizingRoom = false;
       return;
     }
-    await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => HomeScreen(
+    await Navigator.of(context).push<void>(PageRouteBuilder<void>(
+      pageBuilder: (routeContext, animation, secondaryAnimation) => HomeScreen(
         token: widget.token,
         minimizedRoomCoverUrl: widget.coverImageUrl ?? '',
+        minimizedRoomId: widget.roomId,
       ),
+      transitionDuration: const Duration(milliseconds: 320),
+      reverseTransitionDuration: const Duration(milliseconds: 260),
+      transitionsBuilder: (context, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.035),
+              end: Offset.zero,
+            ).animate(curved),
+            child: child,
+          ),
+        );
+      },
     ));
     if (mounted) {
       await WakelockPlus.enable();
@@ -9276,11 +9315,14 @@ Future<void> _runRoomAction(
     );
     await loadRoomMembers();
   } catch (e) {
-    // The server persists a seat mute lock before applying the LiveKit track
-    // mute. Refresh regardless so the mic-off badge and local lock are visible
-    // even if the LiveKit moderation API reports a transient error.
+    // Mute/unmute is intentionally silent: do not show the generic
+    // "Action completed" style notification for these two seat actions.
+    // Refresh the server-authoritative seat state even if LiveKit moderation
+    // reports an error, and keep the failure in the debug log.
     if (action == 'mute_mic' || action == 'unmute_mic') {
       await loadRoomMembers();
+      debugPrint('Seat $action failed: $e');
+      return;
     }
     _roomMessage(e.toString().replaceFirst('Exception: ', ''));
   }
@@ -9520,6 +9562,17 @@ Future<void> loadRoomMembers() async {
   @override
   void initState() {
     super.initState();
+    // Do not carry a previous room's cached seat assignment into this room.
+    // loadRoomMembers() immediately repopulates these from the server.
+    seatMembers.clear();
+    mutedSeatNumbers.clear();
+    blockedSeatNumbers.clear();
+    currentUserId = null;
+    currentRoomUser = null;
+    currentRoomRole = 'member';
+    roomMemberCount = 0;
+    roomListenerCount = 0;
+    roomOccupiedMemberCount = 0;
     WidgetsBinding.instance.addObserver(this);
     WakelockPlus.enable();
     _voiceWaveController = AnimationController(
@@ -10131,9 +10184,12 @@ actions: [
                         fontSize: 16,
                       ),
                     ),
-                    onTap: () {
+                    onTap: () async {
                       Navigator.pop(context);
-                      _minimizeRoom();
+                      // Let the options sheet finish closing before the
+                      // smooth minimize route begins.
+                      await Future.delayed(const Duration(milliseconds: 220));
+                      if (mounted) await _minimizeRoom();
                     },
                   ),
 
