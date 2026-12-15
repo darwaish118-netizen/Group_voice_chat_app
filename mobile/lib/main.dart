@@ -2232,18 +2232,22 @@ class _HomeScreenState
     final navigator = Navigator.of(context);
     final currentRoute = ModalRoute.of(context);
 
-    // Remove the VoiceRoomScreen underneath without playing its reverse
-    // transition. Otherwise popUntil briefly reveals the room again.
+    // Remove the room route and the temporary minimized HomeScreen route
+    // without running reverse transitions. This reveals the original Home
+    // route directly, avoiding the visible screen jump.
     if (currentRoute != null && navigator.canPop()) {
       try {
         navigator.removeRouteBelow(currentRoute);
       } catch (e) {
         debugPrint('Removing minimized room route failed: $e');
       }
-    }
-
-    if (mounted && navigator.canPop()) {
-      navigator.pop();
+      if (mounted) {
+        try {
+          navigator.removeRoute(currentRoute);
+        } catch (e) {
+          debugPrint('Removing minimized overlay route failed: $e');
+        }
+      }
     }
   }
 
@@ -2540,9 +2544,8 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay>
   @override
   Widget build(BuildContext context) {
     const width = 258.0;
-    // Match the source PNG's intrinsic 1920:819 aspect ratio so Flutter
-    // never stretches the artwork horizontally or vertically.
-    const height = width * 819 / 1920;
+    // Preserve the supplied PNG's exact 1624:969 aspect ratio.
+    const height = width * 969 / 1624;
     return LayoutBuilder(builder: (context, constraints) {
       if (!_positionInitialized) {
         _position = Offset(
@@ -2593,12 +2596,12 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay>
               ),
               // Flutter draws the live waveform above the clean PNG bar.
               Positioned(
-                // Keep the waveform centered in its original bar area while
-                // reducing its horizontal length by 45% and height by 20%.
-                left: 119.2,
-                top: 39,
-                width: 61.6,
-                height: 32,
+                // Keep the right edge fixed; shorten the wave 25% from the left.
+                // Reduce vertical height by 20%.
+                left: 134.6,
+                top: 64.2,
+                width: 46.2,
+                height: 25.6,
                 child: IgnorePointer(
                   child: AnimatedBuilder(
                     animation: _waveController,
@@ -2652,10 +2655,26 @@ class _MindoFloatingWavePainter extends CustomPainter {
         Rect.fromCenter(center: Offset(x + barWidth / 2, centerY), width: barWidth, height: barHeight),
         const Radius.circular(3),
       );
-      final color = Color.lerp(const Color(0xFFFF45D2), const Color(0xFF25D9FF), i / (count - 1))!;
-      final paint = Paint()..color = color..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.2);
-      canvas.drawRRect(rect, paint);
-      canvas.drawRRect(rect, Paint()..color = color.withOpacity(.95));
+      // Crisp rainbow spectrum with no outer glow or blur.
+      const colors = <Color>[
+        Color(0xFFFF3B30),
+        Color(0xFFFF8A00),
+        Color(0xFFFFD60A),
+        Color(0xFF7ED321),
+        Color(0xFF00C7BE),
+        Color(0xFF32ADE6),
+        Color(0xFF5856D6),
+        Color(0xFFAF52DE),
+        Color(0xFFFF2D95),
+      ];
+      final colorPosition = (i / (count - 1)) * (colors.length - 1);
+      final colorIndex = colorPosition.floor().clamp(0, colors.length - 2);
+      final color = Color.lerp(
+        colors[colorIndex],
+        colors[colorIndex + 1],
+        colorPosition - colorIndex,
+      )!;
+      canvas.drawRRect(rect, Paint()..color = color);
     }
   }
 
@@ -9223,8 +9242,13 @@ class _VoiceRoomScreenState
     // The room is pushed on top of HomeScreen; pop only this route so the
     // existing Home/Rooms state is revealed without rebuilding or flashing
     // an intermediate room screen.
-    final navigator = Navigator.of(context, rootNavigator: true);
-    if (navigator.canPop()) navigator.pop();
+    final navigator = Navigator.of(context);
+    final currentRoute = ModalRoute.of(context);
+    if (currentRoute != null && navigator.canPop()) {
+      // Remove this room route immediately so Home is revealed without a
+      // reverse transition or an intermediate screen flash.
+      navigator.removeRoute(currentRoute);
+    }
   }
 
   Future<void> _minimizeRoom() async {
