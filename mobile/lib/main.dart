@@ -2520,26 +2520,9 @@ class _MindoFloatingRoomOverlay extends StatefulWidget {
   State<_MindoFloatingRoomOverlay> createState() => _MindoFloatingRoomOverlayState();
 }
 
-class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay>
-    with SingleTickerProviderStateMixin {
+class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
   Offset _position = const Offset(0, 0);
-  late final AnimationController _waveController;
   bool _positionInitialized = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _waveController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 850),
-    )..repeat(reverse: true);
-  }
-
-  @override
-  void dispose() {
-    _waveController.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -2578,10 +2561,12 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay>
             children: [
               // The real room DP is rendered behind the PNG's transparent circular opening.
               Positioned(
-                left: 20,
-                top: 25.3,
-                width: 66,
-                height: 66,
+                // DP moved toward the right side of the circular opening and slightly down.
+                // Overall DP size increased by 3%.
+                left: 38,
+                top: 30,
+                width: 68,
+                height: 68,
                 child: ClipOval(
                   child: widget.coverImageUrl.trim().isEmpty
                       ? Container(color: const Color(0xFF28104A), child: const Icon(Icons.graphic_eq, color: Colors.white, size: 30))
@@ -2593,23 +2578,6 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay>
                 'assets/room_frames/home_screen_floating_window.png',
                 fit: BoxFit.contain,
                 alignment: Alignment.center,
-              ),
-              // Flutter draws the live waveform above the clean PNG bar.
-              Positioned(
-                // Keep the right edge fixed; shorten the wave 25% from the left.
-                // Reduce vertical height by 20%.
-                left: 134.6,
-                top: 64.2,
-                width: 46.2,
-                height: 25.6,
-                child: IgnorePointer(
-                  child: AnimatedBuilder(
-                    animation: _waveController,
-                    builder: (_, __) => CustomPaint(
-                      painter: _MindoFloatingWavePainter(_waveController.value),
-                    ),
-                  ),
-                ),
               ),
               // Dedicated hit target aligned over the red X embedded in the PNG.
               Positioned(
@@ -2634,52 +2602,6 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay>
       );
     });
   }
-}
-
-class _MindoFloatingWavePainter extends CustomPainter {
-  final double phase;
-  _MindoFloatingWavePainter(this.phase);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const count = 21;
-    final centerY = size.height / 2;
-    final barWidth = 3.2;
-    final gap = (size.width - count * barWidth) / (count - 1);
-    for (var i = 0; i < count; i++) {
-      final x = i * (barWidth + gap);
-      final envelope = math.sin((i / (count - 1)) * math.pi);
-      final motion = .28 + .72 * ((math.sin(phase * math.pi * 2 + i * .62) + 1) / 2);
-      final barHeight = 5 + envelope * motion * (size.height * .78);
-      final rect = RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset(x + barWidth / 2, centerY), width: barWidth, height: barHeight),
-        const Radius.circular(3),
-      );
-      // Crisp rainbow spectrum with no outer glow or blur.
-      const colors = <Color>[
-        Color(0xFFFF3B30),
-        Color(0xFFFF8A00),
-        Color(0xFFFFD60A),
-        Color(0xFF7ED321),
-        Color(0xFF00C7BE),
-        Color(0xFF32ADE6),
-        Color(0xFF5856D6),
-        Color(0xFFAF52DE),
-        Color(0xFFFF2D95),
-      ];
-      final colorPosition = (i / (count - 1)) * (colors.length - 1);
-      final colorIndex = colorPosition.floor().clamp(0, colors.length - 2);
-      final color = Color.lerp(
-        colors[colorIndex],
-        colors[colorIndex + 1],
-        colorPosition - colorIndex,
-      )!;
-      canvas.drawRRect(rect, Paint()..color = color);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _MindoFloatingWavePainter oldDelegate) => oldDelegate.phase != phase;
 }
 
 class EventsScreen extends StatelessWidget {
