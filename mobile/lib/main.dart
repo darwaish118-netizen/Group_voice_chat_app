@@ -2547,8 +2547,11 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
         width: width,
         height: height,
         child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
           onPanUpdate: (details) {
             setState(() {
+              // Clamp the complete floating-window bounds to the available screen area,
+              // allowing it to reach both the left and right edges without a dead gap.
               _position = Offset(
                 (_position.dx + details.delta.dx).clamp(0.0, math.max(0.0, constraints.maxWidth - width)).toDouble(),
                 (_position.dy + details.delta.dy).clamp(0.0, math.max(0.0, constraints.maxHeight - height)).toDouble(),
@@ -2561,10 +2564,10 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
             children: [
               // The real room DP is rendered behind the PNG's transparent circular opening.
               Positioned(
-                // DP moved toward the right side of the circular opening and slightly down.
-                // Overall DP size increased by 3%.
+                // Keep the adjusted right-side position and move DP a further 15% down.
+                // Overall DP size remains at the previously approved +3% size.
                 left: 38,
-                top: 30,
+                top: 53,
                 width: 68,
                 height: 68,
                 child: ClipOval(
@@ -2579,19 +2582,17 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
                 fit: BoxFit.contain,
                 alignment: Alignment.center,
               ),
-              // Dedicated hit target aligned over the red X embedded in the PNG.
+              // Enlarged soft-tap target centered on the red X in the PNG.
+              // Coordinates are based on the actual X location in the supplied 1624:969 asset.
               Positioned(
-                right: 7,
-                top: 24,
-                width: 49,
-                height: 55,
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: widget.onExit,
-                    child: const SizedBox.expand(),
-                  ),
+                left: 132,
+                top: 43,
+                width: 78,
+                height: 78,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onExit,
+                  child: const SizedBox.expand(),
                 ),
               ),
             ],
