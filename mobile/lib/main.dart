@@ -2580,25 +2580,27 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  // Floating-window DP: 5% larger than the previous update.
-                  // Apply an additional 3% upward shift; preserve existing 3% left shift.
+                  // Floating-window DP: 3% larger than the previous update.
+                  // Apply an additional 1.7% left and 1.5% upward shift.
                   // Compensate for growth so resizing does not move the DP center.
                   Positioned(
                     left: (49.35 * scale)
-                        - ((68 * scale * 1.05 * 1.05 * 1.10 * 1.15 * 1.08 * 0.05) / 2)
+                        - ((68 * scale * 1.05 * 1.05 * 1.10 * 1.15 * 1.08 * 1.05 * 0.03) / 2)
                         - (width * 0.015)
                         - (width * 0.02)
-                        - (width * 0.03),
+                        - (width * 0.03)
+                        - (width * 0.017),
                     top: (45 * scale)
-                        - ((68 * scale * 1.05 * 1.05 * 1.10 * 1.15 * 1.08 * 0.05) / 2)
+                        - ((68 * scale * 1.05 * 1.05 * 1.10 * 1.15 * 1.08 * 1.05 * 0.03) / 2)
                         + (height * 0.015)
                         + (height * 0.02)
                         + (height * 0.05)
                         - (height * 0.02)
                         - (height * 0.045)
-                        - (height * 0.03),
-                    width: 68 * scale * 1.05 * 1.05 * 1.10 * 1.15 * 1.08 * 1.05,
-                    height: 68 * scale * 1.05 * 1.05 * 1.10 * 1.15 * 1.08 * 1.05,
+                        - (height * 0.03)
+                        - (height * 0.015),
+                    width: 68 * scale * 1.05 * 1.05 * 1.10 * 1.15 * 1.08 * 1.05 * 1.03,
+                    height: 68 * scale * 1.05 * 1.05 * 1.10 * 1.15 * 1.08 * 1.05 * 1.03,
                     child: ClipOval(
                       child: widget.coverImageUrl.trim().isEmpty
                           ? Container(
