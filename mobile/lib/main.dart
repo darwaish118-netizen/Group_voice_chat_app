@@ -2526,9 +2526,9 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
 
   @override
   Widget build(BuildContext context) {
-    // Final display width requested: 170 logical pixels.
+    // Final display width requested: 160 logical pixels.
     // Match the current tight-cropped PNG (523 x 337) without distortion.
-    const width = 170.0;
+    const width = 160.0;
     const height = width * 337 / 523;
     const scale = width / 258.0;
     const assetScale = width / 523.0;
@@ -2562,7 +2562,7 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
             height: height,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              // Keep free two-axis movement and clamp the full 170px widget
+              // Keep free two-axis movement and clamp the full 160px widget
               // inside the available screen area.
               onPanUpdate: (details) {
                 setState(() {
@@ -2580,12 +2580,14 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  // DP remains centered in the circular opening, scaled with the frame.
+                  // DP is 5% larger overall and shifted 5% down within the frame.
+                  // Keep its horizontal anchor and compensate half the growth so
+                  // the enlargement remains visually centered on its original center.
                   Positioned(
-                    left: 49.35 * scale,
-                    top: 45 * scale,
-                    width: 68 * scale,
-                    height: 68 * scale,
+                    left: (49.35 * scale) - ((68 * scale * 0.05) / 2),
+                    top: (45 * scale) + (height * 0.05) - ((68 * scale * 0.05) / 2),
+                    width: 68 * scale * 1.05,
+                    height: 68 * scale * 1.05,
                     child: ClipOval(
                       child: widget.coverImageUrl.trim().isEmpty
                           ? Container(
