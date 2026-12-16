@@ -2538,10 +2538,11 @@ class _MindoFloatingRoomOverlay extends StatefulWidget {
   final VoidCallback onExit;
 
   const _MindoFloatingRoomOverlay({
+    Key? key,
     required this.coverImageUrl,
     required this.onOpen,
     required this.onExit,
-  });
+  }) : super(key: key);
 
   @override
   State<_MindoFloatingRoomOverlay> createState() => _MindoFloatingRoomOverlayState();
