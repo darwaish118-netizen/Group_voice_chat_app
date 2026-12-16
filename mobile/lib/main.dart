@@ -2526,9 +2526,11 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
 
   @override
   Widget build(BuildContext context) {
-    const width = 258.0;
-    // Keep the approved floating-window size and the PNG's exact aspect ratio.
-    const height = width * 969 / 1624;
+    // Match the current tight-cropped PNG (523 x 337) and reduce the
+    // previous 258 logical-pixel viewport by about 10% to match the app screenshot.
+    const width = 232.0;
+    const height = width * 337 / 523;
+    const scale = width / 258.0;
     return LayoutBuilder(builder: (context, constraints) {
       // The horizontal drag range is calculated from the actual overlay width,
       // not a cached/safe-area width. This gives x=0 at the left edge and
@@ -2556,13 +2558,13 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
         height: height,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          // Use a dedicated horizontal drag recognizer for left/right movement.
-          // This avoids vertical pan competition and clamps against the full overlay.
-          onHorizontalDragUpdate: (details) {
+          // Restore two-axis dragging: horizontal and vertical movement both work.
+          // Clamp the complete overlay against the actual available bounds on each axis.
+          onPanUpdate: (details) {
             setState(() {
               _position = Offset(
                 (_position.dx + details.delta.dx).clamp(0.0, maxLeft).toDouble(),
-                _position.dy.clamp(0.0, maxTop).toDouble(),
+                (_position.dy + details.delta.dy).clamp(0.0, maxTop).toDouble(),
               );
             });
           },
@@ -2572,12 +2574,12 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
             children: [
               // The real room DP is rendered behind the PNG's transparent circular opening.
               Positioned(
-                // Shift DP 1.3% to the right within the existing floating-window frame.
-                // 1.3% of the 258px frame width is 3.35px; keep size and vertical position unchanged.
-                left: 49.35,
-                top: 45,
-                width: 68,
-                height: 68,
+                // Keep the approved DP position (including the 1.3% right shift)
+                // proportional to the resized floating-window viewport.
+                left: 49.35 * scale,
+                top: 45 * scale,
+                width: 68 * scale,
+                height: 68 * scale,
                 child: ClipOval(
                   child: widget.coverImageUrl.trim().isEmpty
                       ? Container(color: const Color(0xFF28104A), child: const Icon(Icons.graphic_eq, color: Colors.white, size: 30))
@@ -2587,16 +2589,17 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
               ),
               Image.asset(
                 'assets/room_frames/home_screen_floating_window.png',
-                fit: BoxFit.contain,
+                // Fill the same original-size viewport after trimming transparent
+                // left/right gutters from the PNG; no unused side padding remains.
+                fit: BoxFit.fill,
                 alignment: Alignment.center,
               ),
-              // Enlarged soft-tap target centered on the red X in the PNG.
-              // Coordinates are based on the actual X location in the supplied 1624:969 asset.
+              // Keep the soft-tap target centered on the red X after resizing.
               Positioned(
-                left: 132,
-                top: 43,
-                width: 78,
-                height: 78,
+                left: 132 * scale,
+                top: 43 * scale,
+                width: 78 * scale,
+                height: 78 * scale,
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: widget.onExit,
