@@ -2527,25 +2527,27 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
   @override
   Widget build(BuildContext context) {
     const width = 258.0;
-    // Preserve the supplied PNG's exact 1624:969 aspect ratio.
+    // Keep the approved floating-window size and the PNG's exact aspect ratio.
     const height = width * 969 / 1624;
     return LayoutBuilder(builder: (context, constraints) {
+      // The horizontal drag range is calculated from the actual overlay width,
+      // not a cached/safe-area width. This gives x=0 at the left edge and
+      // x=(available width - widget width) at the right edge.
+      final availableWidth = constraints.maxWidth;
+      final maxLeft = math.max(0.0, availableWidth - width);
+      final maxTop = math.max(0.0, constraints.maxHeight - height);
       if (!_positionInitialized) {
         _position = Offset(
-          math.max(0.0, constraints.maxWidth - width).toDouble(),
-          math.max(90.0, constraints.maxHeight * .56).toDouble(),
+          maxLeft,
+          math.max(90.0, constraints.maxHeight * .56).clamp(0.0, maxTop).toDouble(),
         );
         _positionInitialized = true;
       }
-      // Drag bounds use the full overlay width; maxLeft places the complete
-      // rendered frame flush against the right screen edge (zero gap).
-      final maxLeft = math.max(0.0, constraints.maxWidth - width);
-      final maxTop = math.max(0.0, constraints.maxHeight - height);
-      // Use the full available width: x=0 is the left edge and x=maxLeft
-      // places the complete floating window flush against the right edge.
       final left = _position.dx.clamp(0.0, maxLeft).toDouble();
       final top = _position.dy.clamp(0.0, maxTop).toDouble();
       return Stack(
+        fit: StackFit.expand,
+        clipBehavior: Clip.none,
         children: [
           Positioned(
         left: left,
@@ -2554,13 +2556,13 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
         height: height,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onPanUpdate: (details) {
+          // Use a dedicated horizontal drag recognizer for left/right movement.
+          // This avoids vertical pan competition and clamps against the full overlay.
+          onHorizontalDragUpdate: (details) {
             setState(() {
-              // Clamp the complete floating-window bounds to the available screen area,
-              // allowing it to reach both the left and right edges without a dead gap.
               _position = Offset(
                 (_position.dx + details.delta.dx).clamp(0.0, maxLeft).toDouble(),
-                (_position.dy + details.delta.dy).clamp(0.0, maxTop).toDouble(),
+                _position.dy.clamp(0.0, maxTop).toDouble(),
               );
             });
           },
@@ -2570,9 +2572,9 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
             children: [
               // The real room DP is rendered behind the PNG's transparent circular opening.
               Positioned(
-                // Shift DP 2% back to the left from its current position.
-                // Existing approved DP size and vertical position remain unchanged.
-                left: 41,
+                // Shift DP 1.3% to the right within the existing floating-window frame.
+                // 1.3% of the 258px frame width is 3.35px; keep size and vertical position unchanged.
+                left: 49.35,
                 top: 45,
                 width: 68,
                 height: 68,
@@ -2585,10 +2587,7 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
               ),
               Image.asset(
                 'assets/room_frames/home_screen_floating_window.png',
-                // Fill the overlay's exact drag bounds. BoxFit.contain can leave
-                // horizontal letterboxing when the asset aspect ratio differs,
-                // making the visible right edge appear short of the screen edge.
-                fit: BoxFit.fill,
+                fit: BoxFit.contain,
                 alignment: Alignment.center,
               ),
               // Enlarged soft-tap target centered on the red X in the PNG.
