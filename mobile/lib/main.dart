@@ -2182,6 +2182,16 @@ body: Container(
 }
 }
 
+// The app keeps a single minimized-room state while navigating between rooms.
+class _MindoMinimizedRoomData {
+  final String coverUrl;
+  final String roomId;
+  const _MindoMinimizedRoomData(this.coverUrl, this.roomId);
+}
+
+final ValueNotifier<_MindoMinimizedRoomData?> _mindoMinimizedRoom =
+    ValueNotifier<_MindoMinimizedRoomData?>(null);
+
 // ============================================================
 // HOME
 // ============================================================
@@ -2219,7 +2229,8 @@ class _HomeScreenState
     // Let the floating chip fade/scale away before closing its route.
     await Future.delayed(const Duration(milliseconds: 170));
 
-    final roomId = widget.minimizedRoomId;
+    final roomId = _mindoMinimizedRoom.value?.roomId ??
+        widget.minimizedRoomId;
     if (roomId != null && roomId.isNotEmpty) {
       try {
         await api.leaveRoom(widget.token, roomId);
@@ -2228,6 +2239,7 @@ class _HomeScreenState
       }
     }
 
+    _mindoMinimizedRoom.value = null;
     if (!mounted) return;
     final navigator = Navigator.of(context);
     final currentRoute = ModalRoute.of(context);
@@ -2255,6 +2267,12 @@ class _HomeScreenState
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (widget.minimizedRoomCoverUrl != null) {
+      _mindoMinimizedRoom.value = _MindoMinimizedRoomData(
+        widget.minimizedRoomCoverUrl!,
+        widget.minimizedRoomId ?? '',
+      );
+    }
     if (widget.minimizedRoomCoverUrl == null) {
       _sendGlobalPresenceHeartbeat();
       _globalPresenceTimer = Timer.periodic(const Duration(seconds: 30), (_) {
@@ -2386,24 +2404,33 @@ bottomNavigationBar: SafeArea(
   ),
 ),
         ),
-        if (widget.minimizedRoomCoverUrl != null)
-          Positioned.fill(
-            child: AnimatedOpacity(
-              opacity: _isClosingMinimizedRoom ? 0 : 1,
-              duration: const Duration(milliseconds: 170),
-              curve: Curves.easeOut,
-              child: AnimatedScale(
-                scale: _isClosingMinimizedRoom ? 0.92 : 1,
+        ValueListenableBuilder<_MindoMinimizedRoomData?>(
+          valueListenable: _mindoMinimizedRoom,
+          builder: (context, minimizedRoom, _) {
+            if (minimizedRoom == null) return const SizedBox.shrink();
+            return Positioned.fill(
+              child: AnimatedOpacity(
+                opacity: _isClosingMinimizedRoom ? 0 : 1,
                 duration: const Duration(milliseconds: 170),
                 curve: Curves.easeOut,
-                child: _MindoFloatingRoomOverlay(
-                  coverImageUrl: widget.minimizedRoomCoverUrl!,
-                  onOpen: () => Navigator.of(context).pop(),
-                  onExit: _exitMinimizedRoom,
+                child: AnimatedScale(
+                  scale: _isClosingMinimizedRoom ? 0.92 : 1,
+                  duration: const Duration(milliseconds: 170),
+                  curve: Curves.easeOut,
+                  child: _MindoFloatingRoomOverlay(
+                    key: const ValueKey('mindo_single_floating_room'),
+                    coverImageUrl: minimizedRoom.coverUrl,
+                    onOpen: () {
+                      _mindoMinimizedRoom.value = null;
+                      Navigator.of(context).pop();
+                    },
+                    onExit: _exitMinimizedRoom,
+                  ),
                 ),
               ),
-            ),
-          ),
+            );
+          },
+        ),
       ],
     );
   }
@@ -2589,7 +2616,8 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
                         - (width * 0.015)
                         - (width * 0.02)
                         - (width * 0.03)
-                        - (width * 0.017),
+                        - (width * 0.017)
+                        - (width * 0.02),
                     top: (45 * scale)
                         - ((68 * scale * 1.05 * 1.05 * 1.10 * 1.15 * 1.08 * 1.05 * 0.03) / 2)
                         + (height * 0.015)
@@ -2598,6 +2626,7 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
                         - (height * 0.02)
                         - (height * 0.045)
                         - (height * 0.03)
+                        - (height * 0.015)
                         - (height * 0.015),
                     width: 68 * scale * 1.05 * 1.05 * 1.10 * 1.15 * 1.08 * 1.05 * 1.03,
                     height: 68 * scale * 1.05 * 1.05 * 1.10 * 1.15 * 1.08 * 1.05 * 1.03,
@@ -9263,6 +9292,25 @@ class _VoiceRoomScreenState
       _isMinimizingRoom = false;
       return;
     }
+
+    // If another room is already minimized, update that same floating window
+    // and return to its existing Home route instead of pushing another one.
+    if (_mindoMinimizedRoom.value != null) {
+      _mindoMinimizedRoom.value = _MindoMinimizedRoomData(
+        widget.coverImageUrl ?? '',
+        widget.roomId,
+      );
+      final navigator = Navigator.of(context);
+      if (navigator.canPop()) {
+        navigator.pop();
+      }
+      if (mounted) {
+        await WakelockPlus.enable();
+        _isMinimizingRoom = false;
+      }
+      return;
+    }
+
     await Navigator.of(context).push<void>(PageRouteBuilder<void>(
       pageBuilder: (routeContext, animation, secondaryAnimation) => HomeScreen(
         token: widget.token,
@@ -9642,6 +9690,14 @@ Future<void> loadRoomMembers() async {
   @override
   void initState() {
     super.initState();
+    // When entering a different room while a minimized room is active,
+    // retarget the single floating window to the newly opened room.
+    if (_mindoMinimizedRoom.value != null) {
+      _mindoMinimizedRoom.value = _MindoMinimizedRoomData(
+        widget.coverImageUrl ?? '',
+        widget.roomId,
+      );
+    }
     // Do not carry a previous room's cached seat assignment into this room.
     // loadRoomMembers() immediately repopulates these from the server.
     seatMembers.clear();
