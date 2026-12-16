@@ -2580,22 +2580,20 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  // Increase the currently rendered DP by a further 5%.
-                  // Preserve its 1.5% left shift and move it 2% down.
-                  // Compensate for the added size so the requested position
-                  // changes apply to the DP center rather than its top-left corner.
+                  // DP is 10% larger than the previous update and 5% further down.
+                  // Preserve the existing 1.5% left shift and previous 2% downward shift.
+                  // Center-compensate the added size so the positional changes affect its center.
                   Positioned(
                     left: (49.35 * scale)
-                        - ((68 * scale * 1.05 * 1.05 * 0.05) / 2)
-                        - ((68 * scale * 1.05 * 1.05 * 0.05) / 2)
+                        - ((68 * scale * 1.05 * 1.05 * 0.10) / 2)
                         - (width * 0.015),
                     top: (45 * scale)
-                        - ((68 * scale * 1.05 * 1.05 * 0.05) / 2)
-                        - ((68 * scale * 1.05 * 1.05 * 0.05) / 2)
+                        - ((68 * scale * 1.05 * 1.05 * 0.10) / 2)
                         + (height * 0.015)
-                        + (height * 0.02),
-                    width: 68 * scale * 1.05 * 1.05 * 1.05,
-                    height: 68 * scale * 1.05 * 1.05 * 1.05,
+                        + (height * 0.02)
+                        + (height * 0.05),
+                    width: 68 * scale * 1.05 * 1.05 * 1.10,
+                    height: 68 * scale * 1.05 * 1.05 * 1.10,
                     child: ClipOval(
                       child: widget.coverImageUrl.trim().isEmpty
                           ? Container(
