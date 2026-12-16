@@ -2537,6 +2537,8 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
         );
         _positionInitialized = true;
       }
+      // Drag bounds use the full overlay width; maxLeft places the complete
+      // rendered frame flush against the right screen edge (zero gap).
       final maxLeft = math.max(0.0, constraints.maxWidth - width);
       final maxTop = math.max(0.0, constraints.maxHeight - height);
       // Use the full available width: x=0 is the left edge and x=maxLeft
@@ -2570,7 +2572,7 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
               Positioned(
                 // Shift DP 2% back to the left from its current position.
                 // Existing approved DP size and vertical position remain unchanged.
-                left: 46,
+                left: 41,
                 top: 45,
                 width: 68,
                 height: 68,
@@ -2583,7 +2585,10 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
               ),
               Image.asset(
                 'assets/room_frames/home_screen_floating_window.png',
-                fit: BoxFit.contain,
+                // Fill the overlay's exact drag bounds. BoxFit.contain can leave
+                // horizontal letterboxing when the asset aspect ratio differs,
+                // making the visible right edge appear short of the screen edge.
+                fit: BoxFit.fill,
                 alignment: Alignment.center,
               ),
               // Enlarged soft-tap target centered on the red X in the PNG.
