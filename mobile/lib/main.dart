@@ -2526,89 +2526,112 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
 
   @override
   Widget build(BuildContext context) {
-    // Match the current tight-cropped PNG (523 x 337) and reduce the
-    // previous 258 logical-pixel viewport by about 10% to match the app screenshot.
-    const width = 232.0;
+    // Final display width requested: 170 logical pixels.
+    // Match the current tight-cropped PNG (523 x 337) without distortion.
+    const width = 170.0;
     const height = width * 337 / 523;
     const scale = width / 258.0;
+    const assetScale = width / 523.0;
+
     return LayoutBuilder(builder: (context, constraints) {
-      // The horizontal drag range is calculated from the actual overlay width,
-      // not a cached/safe-area width. This gives x=0 at the left edge and
-      // x=(available width - widget width) at the right edge.
       final availableWidth = constraints.maxWidth;
       final maxLeft = math.max(0.0, availableWidth - width);
       final maxTop = math.max(0.0, constraints.maxHeight - height);
+
       if (!_positionInitialized) {
         _position = Offset(
           maxLeft,
-          math.max(90.0, constraints.maxHeight * .56).clamp(0.0, maxTop).toDouble(),
+          math.max(90.0, constraints.maxHeight * .56)
+              .clamp(0.0, maxTop)
+              .toDouble(),
         );
         _positionInitialized = true;
       }
+
       final left = _position.dx.clamp(0.0, maxLeft).toDouble();
       final top = _position.dy.clamp(0.0, maxTop).toDouble();
+
       return Stack(
         fit: StackFit.expand,
         clipBehavior: Clip.none,
         children: [
           Positioned(
-        left: left,
-        top: top,
-        width: width,
-        height: height,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          // Restore two-axis dragging: horizontal and vertical movement both work.
-          // Clamp the complete overlay against the actual available bounds on each axis.
-          onPanUpdate: (details) {
-            setState(() {
-              _position = Offset(
-                (_position.dx + details.delta.dx).clamp(0.0, maxLeft).toDouble(),
-                (_position.dy + details.delta.dy).clamp(0.0, maxTop).toDouble(),
-              );
-            });
-          },
-          onTap: widget.onOpen,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              // The real room DP is rendered behind the PNG's transparent circular opening.
-              Positioned(
-                // Keep the approved DP position (including the 1.3% right shift)
-                // proportional to the resized floating-window viewport.
-                left: 49.35 * scale,
-                top: 45 * scale,
-                width: 68 * scale,
-                height: 68 * scale,
-                child: ClipOval(
-                  child: widget.coverImageUrl.trim().isEmpty
-                      ? Container(color: const Color(0xFF28104A), child: const Icon(Icons.graphic_eq, color: Colors.white, size: 30))
-                      : Image.network(widget.coverImageUrl, fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Container(color: const Color(0xFF28104A), child: const Icon(Icons.graphic_eq, color: Colors.white, size: 30))),
-                ),
+            left: left,
+            top: top,
+            width: width,
+            height: height,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              // Keep free two-axis movement and clamp the full 170px widget
+              // inside the available screen area.
+              onPanUpdate: (details) {
+                setState(() {
+                  _position = Offset(
+                    (_position.dx + details.delta.dx)
+                        .clamp(0.0, maxLeft)
+                        .toDouble(),
+                    (_position.dy + details.delta.dy)
+                        .clamp(0.0, maxTop)
+                        .toDouble(),
+                  );
+                });
+              },
+              onTap: widget.onOpen,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // DP remains centered in the circular opening, scaled with the frame.
+                  Positioned(
+                    left: 49.35 * scale,
+                    top: 45 * scale,
+                    width: 68 * scale,
+                    height: 68 * scale,
+                    child: ClipOval(
+                      child: widget.coverImageUrl.trim().isEmpty
+                          ? Container(
+                              color: const Color(0xFF28104A),
+                              child: const Icon(
+                                Icons.graphic_eq,
+                                color: Colors.white,
+                                size: 30,
+                              ),
+                            )
+                          : Image.network(
+                              widget.coverImageUrl,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Container(
+                                color: const Color(0xFF28104A),
+                                child: const Icon(
+                                  Icons.graphic_eq,
+                                  color: Colors.white,
+                                  size: 30,
+                                ),
+                              ),
+                            ),
+                    ),
+                  ),
+                  Image.asset(
+                    'assets/room_frames/home_screen_floating_window.png',
+                    fit: BoxFit.fill,
+                    alignment: Alignment.center,
+                  ),
+                  // X center measured from the supplied 523x337 PNG:
+                  // approx (438, 194). Center a 52px soft-tap target exactly there.
+                  // This corrects the previous hit area, which sat too far left/down.
+                  Positioned(
+                    left: (438 * assetScale) - 26,
+                    top: (194 * assetScale) - 26,
+                    width: 52,
+                    height: 52,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: widget.onExit,
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                ],
               ),
-              Image.asset(
-                'assets/room_frames/home_screen_floating_window.png',
-                // Fill the same original-size viewport after trimming transparent
-                // left/right gutters from the PNG; no unused side padding remains.
-                fit: BoxFit.fill,
-                alignment: Alignment.center,
-              ),
-              // Keep the soft-tap target centered on the red X after resizing.
-              Positioned(
-                left: 132 * scale,
-                top: 43 * scale,
-                width: 78 * scale,
-                height: 78 * scale,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: widget.onExit,
-                  child: const SizedBox.expand(),
-                ),
-              ),
-            ],
-          ),
-        ),
+            ),
           ),
         ],
       );
