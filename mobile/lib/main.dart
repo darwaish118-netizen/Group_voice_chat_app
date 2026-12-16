@@ -2532,7 +2532,7 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
     return LayoutBuilder(builder: (context, constraints) {
       if (!_positionInitialized) {
         _position = Offset(
-          math.max(8.0, constraints.maxWidth - width - 8).toDouble(),
+          math.max(0.0, constraints.maxWidth - width).toDouble(),
           math.max(90.0, constraints.maxHeight * .56).toDouble(),
         );
         _positionInitialized = true;
@@ -2568,9 +2568,9 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
             children: [
               // The real room DP is rendered behind the PNG's transparent circular opening.
               Positioned(
-                // Shift DP a further 5% right and 5% up within the floating frame.
-                // Existing approved DP size remains unchanged.
-                left: 51,
+                // Shift DP 2% back to the left from its current position.
+                // Existing approved DP size and vertical position remain unchanged.
+                left: 46,
                 top: 45,
                 width: 68,
                 height: 68,
