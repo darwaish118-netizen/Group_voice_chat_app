@@ -13794,12 +13794,14 @@ class _GlobalRoomRankingScreenState extends State<GlobalRoomRankingScreen> {
           final baseSizeFactor = rank == 1 ? .234 : .180;
 
           // Match the circular openings in the new room trophy ranking artwork.
-          final leftFactor = baseLeftFactor;
-          // Global Ranking > Room Ranking: move Top 1/2/3 DPs up by 3%
-          // of the podium frame height in Daily, Weekly and Monthly.
+          // Global Ranking > Room Ranking only: shift all three DPs
+          // 1.5% to the right in Daily, Weekly and Monthly.
+          final leftFactor = baseLeftFactor + .015;
+          // Preserve the existing vertical position exactly.
           final topFactor = baseTopFactor - .003 - .03;
-          // Reduce each podium DP's overall diameter by 5%.
-          final sizeFactor = baseSizeFactor * .95;
+          // Apply the requested additional 2.5% size reduction
+          // relative to the current DP size (which was already 5% smaller).
+          final sizeFactor = baseSizeFactor * .95 * .975;
           final size = width * sizeFactor;
           return Positioned(
             left: width * leftFactor,
