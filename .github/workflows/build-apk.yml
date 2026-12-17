@@ -25,7 +25,7 @@ jobs:
       - name: Create Android platform
         working-directory: mobile
         run: flutter create . --platforms=android
-      - name: Set Android compile SDK 35 for image_cropper
+      - name: Set Android compile SDK 36 for image_cropper
         working-directory: mobile
         shell: bash
         run: |
@@ -42,6 +42,7 @@ jobs:
           fi
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0"
+
           python3 - <<'PY'
           from pathlib import Path
           import re
@@ -55,31 +56,33 @@ jobs:
               raise SystemExit("Generated app Gradle file was not found")
 
           content = gradle_file.read_text()
-          if gradle_file.suffix == ".kts":
-              updated, count = re.subn(
-                  r"compileSdk\s*=\s*(?:flutter\.compileSdkVersion|[0-9]+)",
-                  "compileSdk = 36",
-                  content,
-                  count=1,
-              )
-              if count == 0:
-                  updated, count = re.subn(
-                      r"compileSdk\s*\([^)]*\)",
-                      "compileSdk(36)",
-                      content,
-                      count=1,
-                  )
-          else:
-              updated, count = re.subn(
-                  r"compileSdkVersion\s+(?:flutter\.compileSdkVersion|[0-9]+)",
-                  "compileSdkVersion 36",
-                  content,
-                  count=1,
-              )
-          if count == 0:
-              raise SystemExit(f"Could not find compileSdk setting in {gradle_file}")
+          # Handle Flutter's Kotlin DSL and Groovy templates, whether they use
+          # "compileSdk = ..." or "compileSdkVersion ...".
+          patterns = [
+              (r"compileSdk\\s*=\\s*[^\\n]+", "compileSdk = 36"),
+              (r"compileSdkVersion\\s+[^\\n]+", "compileSdkVersion 36"),
+              (r"compileSdk\\s*\\([^)]*\\)", "compileSdk(36)"),
+          ]
+          updated = content
+          changed = False
+          for pattern, replacement in patterns:
+              updated, count = re.subn(pattern, replacement, updated, count=1)
+              if count:
+                  changed = True
+                  break
+
+          if not changed:
+              raise SystemExit(f"Could not find compileSdk declaration in {gradle_file}")
+
           gradle_file.write_text(updated)
-          print(f"Set compile SDK 35 in {gradle_file}")
+          check = gradle_file.read_text()
+          if not re.search(r"compileSdk(?:Version)?\\s*(?:=\\s*)?36\\b|compileSdk\\(36\\)", check):
+              raise SystemExit(f"compileSdk 36 verification failed in {gradle_file}")
+
+          print(f"Verified compileSdk 36 in {gradle_file}")
+          for line in check.splitlines():
+              if "compileSdk" in line:
+                  print(line.strip())
           PY
       - name: Add Maven Central mirror for Gradle plugin resolution
         working-directory: mobile
