@@ -59,9 +59,9 @@ jobs:
           # Handle Flutter's Kotlin DSL and Groovy templates, whether they use
           # "compileSdk = ..." or "compileSdkVersion ...".
           patterns = [
-              (r"compileSdk\\s*=\\s*[^\\n]+", "compileSdk = 36"),
-              (r"compileSdkVersion\\s+[^\\n]+", "compileSdkVersion 36"),
-              (r"compileSdk\\s*\\([^)]*\\)", "compileSdk(36)"),
+              (r"compileSdk\s*=\s*[^\n]+", "compileSdk = 36"),
+              (r"compileSdkVersion\s+[^\n]+", "compileSdkVersion 36"),
+              (r"compileSdk\s*\([^)]*\)", "compileSdk(36)"),
           ]
           updated = content
           changed = False
@@ -76,7 +76,7 @@ jobs:
 
           gradle_file.write_text(updated)
           check = gradle_file.read_text()
-          if not re.search(r"compileSdk(?:Version)?\\s*(?:=\\s*)?36\\b|compileSdk\\(36\\)", check):
+          if not re.search(r"compileSdk(?:Version)?\s*(?:=\s*)?36\b|compileSdk\(36\)", check):
               raise SystemExit(f"compileSdk 36 verification failed in {gradle_file}")
 
           print(f"Verified compileSdk 36 in {gradle_file}")
