@@ -215,6 +215,54 @@ jobs:
       - name: Get dependencies
         working-directory: mobile
         run: flutter pub get
+      - name: Set Android compile SDK 36 for cached Flutter plugins
+        working-directory: mobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          roots = [
+              Path.home() / ".pub-cache" / "hosted",
+              Path.home() / ".pub-cache" / "git",
+          ]
+          changed = []
+          checked = 0
+
+          patterns = [
+              (re.compile(r"(?m)^(\\s*compileSdkVersion\\s+)(\\d+)"), r"\\g<1>36"),
+              (re.compile(r"(?m)^(\\s*compileSdk\\s*=\\s*)(\\d+)"), r"\\g<1>36"),
+              (re.compile(r"(?m)^(\\s*compileSdk\\s*\\(\\s*)(\\d+)(\\s*\\))"), r"\\g<1>36\\g<3>"),
+          ]
+
+          for root in roots:
+              if not root.exists():
+                  continue
+              for gradle_file in root.rglob("android/build.gradle*"):
+                  if gradle_file.name not in ("build.gradle", "build.gradle.kts"):
+                      continue
+                  try:
+                      original = gradle_file.read_text()
+                  except (OSError, UnicodeDecodeError):
+                      continue
+                  updated = original
+                  for pattern, replacement in patterns:
+                      updated = pattern.sub(replacement, updated)
+                  checked += 1
+                  if updated != original:
+                      gradle_file.write_text(updated)
+                      changed.append(str(gradle_file))
+
+          print(f"Inspected {checked} cached Flutter plugin Gradle files.")
+          print(f"Updated {len(changed)} plugin files to compileSdk 36.")
+          for path in changed:
+              print(f"UPDATED: {path}")
+
+          if checked == 0:
+              raise SystemExit("No cached Flutter plugin Android Gradle files were found.")
+          PY
       - name: Skip crashing lint tasks in third-party Android plugins
         working-directory: mobile
         shell: bash
