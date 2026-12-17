@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:image_picker/image_picker.dart';
+import 'package:image_cropper/image_cropper.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -15,6 +16,33 @@ import 'package:video_player/video_player.dart';
 import 'package:livekit_client/livekit_client.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
+
+/// Square crop editor shared by registration, profile DP and room DP.
+Future<XFile?> _cropMindoDpSquare(XFile image) async {
+  final cropped = await ImageCropper().cropImage(
+    sourcePath: image.path,
+    compressFormat: ImageCompressFormat.jpg,
+    compressQuality: 90,
+    aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
+    uiSettings: [
+      AndroidUiSettings(
+        toolbarTitle: 'Adjust Square DP',
+        toolbarColor: const Color(0xFF171225),
+        toolbarWidgetColor: Colors.white,
+        activeControlsWidgetColor: const Color(0xFFFFC857),
+        lockAspectRatio: true,
+        hideBottomControls: false,
+      ),
+      IOSUiSettings(
+        title: 'Adjust Square DP',
+        aspectRatioLockEnabled: true,
+        resetAspectRatioEnabled: false,
+        aspectRatioPickerButtonHidden: true,
+      ),
+    ],
+  );
+  return cropped == null ? null : XFile(cropped.path);
+}
 
 const String apiBaseUrl =
     'https://mindo-voice-chat-server.onrender.com';
@@ -1676,9 +1704,11 @@ class _RegisterScreenState
       );
 
       if (image == null || !mounted) return;
+      final croppedImage = await _cropMindoDpSquare(image);
+      if (croppedImage == null || !mounted) return;
 
       setState(() {
-        selectedImage = image;
+        selectedImage = croppedImage;
       });
     } catch (e) {
       showMessage('Image select failed: $e');
@@ -7661,14 +7691,12 @@ class _EditProfileScreenState
         maxHeight: 800,
       );
 
-      if (image == null) {
-        return;
-      }
-
-      if (!mounted) return;
+      if (image == null || !mounted) return;
+      final croppedImage = await _cropMindoDpSquare(image);
+      if (croppedImage == null || !mounted) return;
 
       setState(() {
-        selectedImage = image;
+        selectedImage = croppedImage;
       });
     } catch (e) {
       if (!mounted) return;
@@ -8594,8 +8622,10 @@ onTap: () async {
   );
 
   if (image != null && mounted) {
+    final croppedImage = await _cropMindoDpSquare(image);
+    if (croppedImage == null || !mounted) return;
     setState(() {
-      _selectedRoomImage = image;
+      _selectedRoomImage = croppedImage;
     });
   }
 },
@@ -8621,8 +8651,10 @@ maxHeight: 800,
 );
 
 if (image != null && mounted) {
+final croppedImage = await _cropMindoDpSquare(image);
+if (croppedImage == null || !mounted) return;
 setState(() {
-_selectedRoomImage = image;
+_selectedRoomImage = croppedImage;
 });
 }
 },
