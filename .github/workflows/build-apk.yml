@@ -84,56 +84,6 @@ jobs:
               if "compileSdk" in line:
                   print(line.strip())
           PY
-      - name: Force Android subprojects to compile with SDK 36
-        working-directory: mobile
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-
-          groovy = Path("android/build.gradle")
-          kotlin = Path("android/build.gradle.kts")
-          root_gradle = groovy if groovy.exists() else kotlin if kotlin.exists() else None
-          if root_gradle is None:
-              raise SystemExit("Generated Android root Gradle file was not found")
-
-          marker = "// MINDO_FORCE_ANDROID_SUBPROJECT_COMPILE_SDK_36"
-          content = root_gradle.read_text()
-          if marker not in content:
-              if root_gradle.suffix == ".kts":
-                  block = '''
-          // MINDO_FORCE_ANDROID_SUBPROJECT_COMPILE_SDK_36
-          subprojects {
-              afterEvaluate {
-                  val androidExtension = extensions.findByName("android")
-                  if (androidExtension != null) {
-                      val sdkMethod = androidExtension.javaClass.methods.firstOrNull {
-                          it.name == "compileSdkVersion" && it.parameterCount == 1
-                      }
-                      sdkMethod?.invoke(androidExtension, 36)
-                      println("MINDO: $path compileSdk forced to 36")
-                  }
-              }
-          }
-          '''
-              else:
-                  block = '''
-          // MINDO_FORCE_ANDROID_SUBPROJECT_COMPILE_SDK_36
-          subprojects {
-              afterEvaluate { subproject ->
-                  def androidExtension = subproject.extensions.findByName("android")
-                  if (androidExtension != null) {
-                      androidExtension.compileSdkVersion(36)
-                      println("MINDO: ${subproject.path} compileSdk forced to 36")
-                  }
-              }
-          }
-          '''
-              root_gradle.write_text(content + "\\n" + block)
-
-          print(f"Added Kotlin/Groovy-compatible SDK 36 override to {root_gradle}")
-          PY
       - name: Add Maven Central mirror for Gradle plugin resolution
         working-directory: mobile
         shell: bash
