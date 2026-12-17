@@ -19,29 +19,37 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 /// Square crop editor shared by registration, profile DP and room DP.
 Future<XFile?> _cropMindoDpSquare(XFile image) async {
-  final cropped = await ImageCropper().cropImage(
-    sourcePath: image.path,
-    compressFormat: ImageCompressFormat.jpg,
-    compressQuality: 90,
-    aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
-    uiSettings: [
-      AndroidUiSettings(
-        toolbarTitle: 'Adjust Square DP',
-        toolbarColor: const Color(0xFF171225),
-        toolbarWidgetColor: Colors.white,
-        activeControlsWidgetColor: const Color(0xFFFFC857),
-        lockAspectRatio: true,
-        hideBottomControls: false,
-      ),
-      IOSUiSettings(
-        title: 'Adjust Square DP',
-        aspectRatioLockEnabled: true,
-        resetAspectRatioEnabled: false,
-        aspectRatioPickerButtonHidden: true,
-      ),
-    ],
-  );
-  return cropped == null ? null : XFile(cropped.path);
+  try {
+    final cropped = await ImageCropper().cropImage(
+      sourcePath: image.path,
+      compressFormat: ImageCompressFormat.jpg,
+      compressQuality: 90,
+      aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
+      uiSettings: [
+        AndroidUiSettings(
+          toolbarTitle: 'Adjust Square DP',
+          toolbarColor: const Color(0xFF171225),
+          toolbarWidgetColor: Colors.white,
+          activeControlsWidgetColor: const Color(0xFFFFC857),
+          lockAspectRatio: true,
+          hideBottomControls: false,
+        ),
+        IOSUiSettings(
+          title: 'Adjust Square DP',
+          aspectRatioLockEnabled: true,
+          resetAspectRatioEnabled: false,
+          aspectRatioPickerButtonHidden: true,
+        ),
+      ],
+    );
+    return cropped == null ? null : XFile(cropped.path);
+  } catch (e, stack) {
+    // Keep the chosen photo usable if the native cropper is unavailable or
+    // reports a platform error. The UI already renders profile DPs square.
+    debugPrint('MINDO DP crop failed; using original image: $e');
+    debugPrintStack(stackTrace: stack);
+    return image;
+  }
 }
 
 const String apiBaseUrl =
@@ -7573,6 +7581,7 @@ class _EditProfileScreenState
   XFile? selectedImage;
 
   bool saving = false;
+  bool _isPickingProfileImage = false;
 
   final List<String> countries = const [
     'Pakistan',
@@ -7647,6 +7656,32 @@ class _EditProfileScreenState
         widget.user['avatar_url']
                 ?.toString() ??
             '';
+
+    // Android may recreate the activity while the system photo picker is open.
+    // Recover the selected image when Edit Profile is restored.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _recoverLostProfileImage();
+    });
+  }
+
+  Future<void> _recoverLostProfileImage() async {
+    try {
+      final response = await _picker.retrieveLostData();
+      if (response.isEmpty) return;
+      if (response.exception != null) {
+        debugPrint('MINDO lost profile image error: ${response.exception}');
+        return;
+      }
+      final files = response.files;
+      if (files == null || files.isEmpty || !mounted) return;
+
+      final recovered = await _cropMindoDpSquare(files.first);
+      if (recovered == null || !mounted) return;
+      setState(() => selectedImage = recovered);
+    } catch (e, stack) {
+      debugPrint('MINDO profile image recovery failed: $e');
+      debugPrintStack(stackTrace: stack);
+    }
   }
 
   @override
@@ -7663,6 +7698,9 @@ class _EditProfileScreenState
   Future<void> pickProfileImage(
     ImageSource source,
   ) async {
+    if (_isPickingProfileImage) return;
+    _isPickingProfileImage = true;
+
     try {
       if (source == ImageSource.camera) {
         final status = await Permission.camera.request();
@@ -7672,8 +7710,8 @@ class _EditProfileScreenState
             SnackBar(
               content: Text(
                 status.isPermanentlyDenied
-                    ? 'Photo access is disabled. Enable the required permission in app settings.'
-                    : 'Allow photo access to choose a profile photo.',
+                    ? 'Camera access is disabled. Enable it in app settings.'
+                    : 'Allow camera access to take a profile photo.',
               ),
             ),
           );
@@ -7683,33 +7721,31 @@ class _EditProfileScreenState
           return;
         }
       }
-      final image =
-          await _picker.pickImage(
+
+      final image = await _picker.pickImage(
         source: source,
         imageQuality: 80,
-        maxWidth: 800,
-        maxHeight: 800,
+        maxWidth: 1200,
+        maxHeight: 1200,
       );
 
       if (image == null || !mounted) return;
+
       final croppedImage = await _cropMindoDpSquare(image);
       if (croppedImage == null || !mounted) return;
 
       setState(() {
         selectedImage = croppedImage;
       });
-    } catch (e) {
+    } catch (e, stack) {
+      debugPrint('MINDO profile DP selection failed: $e');
+      debugPrintStack(stackTrace: stack);
       if (!mounted) return;
-
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Image select failed: $e',
-          ),
-        ),
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to select profile photo: $e')),
       );
+    } finally {
+      _isPickingProfileImage = false;
     }
   }
 
