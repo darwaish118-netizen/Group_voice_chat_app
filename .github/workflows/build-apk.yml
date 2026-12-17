@@ -84,6 +84,40 @@ jobs:
               if "compileSdk" in line:
                   print(line.strip())
           PY
+      - name: Force Android subprojects to compile with SDK 36
+        working-directory: mobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          candidates = [Path("android/build.gradle"), Path("android/build.gradle.kts")]
+          root_gradle = next((p for p in candidates if p.exists()), None)
+          if root_gradle is None:
+              raise SystemExit("Generated Android root Gradle file was not found")
+
+          content = root_gradle.read_text()
+          marker = "// MINDO_FORCE_ANDROID_SUBPROJECT_COMPILE_SDK_36"
+          if marker not in content:
+              block = '''
+          // MINDO_FORCE_ANDROID_SUBPROJECT_COMPILE_SDK_36
+          // Apply after each Android plugin has configured its own Android extension.
+          subprojects {
+              afterEvaluate { subproject ->
+                  def androidExtension = subproject.extensions.findByName("android")
+                  if (androidExtension != null) {
+                      androidExtension.compileSdkVersion(36)
+                      println("MINDO: ${subproject.path} compileSdk forced to 36")
+                  }
+              }
+          }
+          '''
+              content += "\n" + block
+              root_gradle.write_text(content)
+
+          print(f"Added SDK 36 override to {root_gradle}")
+          PY
       - name: Add Maven Central mirror for Gradle plugin resolution
         working-directory: mobile
         shell: bash
