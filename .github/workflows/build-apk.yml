@@ -41,7 +41,7 @@ jobs:
             exit 1
           fi
           yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
+          "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0"
           python3 - <<'PY'
           from pathlib import Path
           import re
@@ -58,21 +58,21 @@ jobs:
           if gradle_file.suffix == ".kts":
               updated, count = re.subn(
                   r"compileSdk\s*=\s*(?:flutter\.compileSdkVersion|[0-9]+)",
-                  "compileSdk = 35",
+                  "compileSdk = 36",
                   content,
                   count=1,
               )
               if count == 0:
                   updated, count = re.subn(
                       r"compileSdk\s*\([^)]*\)",
-                      "compileSdk(35)",
+                      "compileSdk(36)",
                       content,
                       count=1,
                   )
           else:
               updated, count = re.subn(
                   r"compileSdkVersion\s+(?:flutter\.compileSdkVersion|[0-9]+)",
-                  "compileSdkVersion 35",
+                  "compileSdkVersion 36",
                   content,
                   count=1,
               )
