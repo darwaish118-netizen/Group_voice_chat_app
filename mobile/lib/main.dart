@@ -2609,18 +2609,19 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
                 fit: StackFit.expand,
                 children: [
                   // Floating-window DP: 3% larger than the previous update.
-                  // Apply an additional 1.7% left and 1.5% upward shift.
+                  // Shift the DP 1.3% to the right while preserving prior vertical offsets.
                   // Compensate for growth so resizing does not move the DP center.
                   Positioned(
                     left: (49.35 * scale)
-                        - ((68 * scale * 1.05 * 1.05 * 1.10 * 1.15 * 1.08 * 1.05 * 0.03) / 2)
+                        - ((68 * scale * 1.05 * 1.05 * 1.10 * 1.15 * 1.08 * 1.05 * 1.03 * 0.03) / 2)
                         - (width * 0.015)
                         - (width * 0.02)
                         - (width * 0.03)
                         - (width * 0.017)
-                        - (width * 0.02),
+                        - (width * 0.02)
+                        + (width * 0.013),
                     top: (45 * scale)
-                        - ((68 * scale * 1.05 * 1.05 * 1.10 * 1.15 * 1.08 * 1.05 * 0.03) / 2)
+                        - ((68 * scale * 1.05 * 1.05 * 1.10 * 1.15 * 1.08 * 1.05 * 1.03 * 0.03) / 2)
                         + (height * 0.015)
                         + (height * 0.02)
                         + (height * 0.05)
@@ -2629,8 +2630,8 @@ class _MindoFloatingRoomOverlayState extends State<_MindoFloatingRoomOverlay> {
                         - (height * 0.03)
                         - (height * 0.015)
                         - (height * 0.015),
-                    width: 68 * scale * 1.05 * 1.05 * 1.10 * 1.15 * 1.08 * 1.05 * 1.03,
-                    height: 68 * scale * 1.05 * 1.05 * 1.10 * 1.15 * 1.08 * 1.05 * 1.03,
+                    width: 68 * scale * 1.05 * 1.05 * 1.10 * 1.15 * 1.08 * 1.05 * 1.03 * 1.03,
+                    height: 68 * scale * 1.05 * 1.05 * 1.10 * 1.15 * 1.08 * 1.05 * 1.03 * 1.03,
                     child: ClipOval(
                       child: widget.coverImageUrl.trim().isEmpty
                           ? Container(
@@ -13794,8 +13795,11 @@ class _GlobalRoomRankingScreenState extends State<GlobalRoomRankingScreen> {
 
           // Match the circular openings in the new room trophy ranking artwork.
           final leftFactor = baseLeftFactor;
-          final topFactor = baseTopFactor - .003; // Frame 1 DP moved down by 1%
-          final sizeFactor = baseSizeFactor;
+          // Global Ranking > Room Ranking: move Top 1/2/3 DPs up by 3%
+          // of the podium frame height in Daily, Weekly and Monthly.
+          final topFactor = baseTopFactor - .003 - .03;
+          // Reduce each podium DP's overall diameter by 5%.
+          final sizeFactor = baseSizeFactor * .95;
           final size = width * sizeFactor;
           return Positioned(
             left: width * leftFactor,
