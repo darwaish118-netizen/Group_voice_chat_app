@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:image_picker/image_picker.dart';
-import 'package:image_cropper/image_cropper.dart';
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -17,39 +18,135 @@ import 'package:livekit_client/livekit_client.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
-/// Square crop editor shared by registration, profile DP and room DP.
-Future<XFile?> _cropMindoDpSquare(XFile image) async {
-  try {
-    final cropped = await ImageCropper().cropImage(
-      sourcePath: image.path,
-      compressFormat: ImageCompressFormat.jpg,
-      compressQuality: 90,
-      aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
-      uiSettings: [
-        AndroidUiSettings(
-          toolbarTitle: 'Adjust Square DP',
-          toolbarColor: const Color(0xFF171225),
-          toolbarWidgetColor: Colors.white,
-          activeControlsWidgetColor: const Color(0xFFFFC857),
-          lockAspectRatio: true,
-          hideBottomControls: false,
-        ),
-        IOSUiSettings(
-          title: 'Adjust Square DP',
-          aspectRatioLockEnabled: true,
-          resetAspectRatioEnabled: false,
-          aspectRatioPickerButtonHidden: true,
-        ),
-      ],
-    );
-    return cropped == null ? null : XFile(cropped.path);
-  } catch (e, stack) {
-    // Keep the chosen photo usable if the native cropper is unavailable or
-    // reports a platform error. The UI already renders profile DPs square.
-    debugPrint('MINDO DP crop failed; using original image: $e');
-    debugPrintStack(stackTrace: stack);
-    return image;
-  }
+/// In-app square crop editor shared by registration, profile DP and room DP.
+/// This avoids launching the native cropper activity, which was closing the app
+/// on some Android devices. Cancel returns null and leaves the previous DP intact.
+Future<XFile?> _cropMindoDpSquare(BuildContext context, XFile image) async {
+  final boundaryKey = GlobalKey();
+  const cropSize = 280.0;
+
+  return showDialog<XFile?>(
+    context: context,
+    barrierDismissible: false,
+    builder: (dialogContext) {
+      bool saving = false;
+
+      return StatefulBuilder(
+        builder: (context, setDialogState) {
+          Future<void> confirmCrop() async {
+            if (saving) return;
+            setDialogState(() => saving = true);
+            try {
+              await WidgetsBinding.instance.endOfFrame;
+              final renderObject =
+                  boundaryKey.currentContext?.findRenderObject();
+              if (renderObject is! RenderRepaintBoundary) {
+                throw StateError('Crop preview is not ready.');
+              }
+              final ui.Image cropped = await renderObject.toImage(
+                pixelRatio: 2,
+              );
+              final byteData = await cropped.toByteData(
+                format: ui.ImageByteFormat.png,
+              );
+              cropped.dispose();
+              if (byteData == null) {
+                throw StateError('Unable to export cropped image.');
+              }
+
+              final output = File(
+                '${Directory.systemTemp.path}/mindo_dp_${DateTime.now().microsecondsSinceEpoch}.png',
+              );
+              await output.writeAsBytes(
+                byteData.buffer.asUint8List(),
+                flush: true,
+              );
+              if (dialogContext.mounted) {
+                Navigator.of(dialogContext).pop(XFile(output.path));
+              }
+            } catch (e, stack) {
+              debugPrint('MINDO in-app DP crop failed: $e');
+              debugPrintStack(stackTrace: stack);
+              if (dialogContext.mounted) {
+                setDialogState(() => saving = false);
+                ScaffoldMessenger.of(dialogContext).showSnackBar(
+                  const SnackBar(
+                    content: Text('Unable to crop this image. Please try another photo.'),
+                  ),
+                );
+              }
+            }
+          }
+
+          return AlertDialog(
+            backgroundColor: const Color(0xFF171225),
+            title: const Text(
+              'Adjust Square DP',
+              style: TextStyle(color: Colors.white),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Pinch to zoom and drag to position your photo.',
+                  style: TextStyle(color: Colors.white70, fontSize: 12),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 14),
+                Center(
+                  child: ClipRect(
+                    child: RepaintBoundary(
+                      key: boundaryKey,
+                      child: SizedBox(
+                        width: cropSize,
+                        height: cropSize,
+                        child: ClipRect(
+                          child: InteractiveViewer(
+                            minScale: 1,
+                            maxScale: 4,
+                            boundaryMargin: const EdgeInsets.all(100),
+                            child: Image.file(
+                              File(image.path),
+                              width: cropSize,
+                              height: cropSize,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => const ColoredBox(
+                                color: Colors.black,
+                                child: Center(
+                                  child: Icon(Icons.broken_image,
+                                      color: Colors.white),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving
+                    ? null
+                    : () => Navigator.of(dialogContext).pop(null),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: saving ? null : confirmCrop,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFFFC857),
+                  foregroundColor: Colors.black,
+                ),
+                child: Text(saving ? 'Saving...' : 'Use Photo'),
+              ),
+            ],
+          );
+        },
+      );
+    },
+  );
 }
 
 const String apiBaseUrl =
@@ -1712,7 +1809,7 @@ class _RegisterScreenState
       );
 
       if (image == null || !mounted) return;
-      final croppedImage = await _cropMindoDpSquare(image);
+      final croppedImage = await _cropMindoDpSquare(context, image);
       if (croppedImage == null || !mounted) return;
 
       setState(() {
@@ -3028,9 +3125,12 @@ class _RoomsScreenState extends State<RoomsScreen> {
                         imageQuality: 80,
                       );
 
-                      if (image != null) {
+                      if (image != null && context.mounted) {
+                        final croppedImage =
+                            await _cropMindoDpSquare(context, image);
+                        if (croppedImage == null || !context.mounted) return;
                         setDialogState(() {
-                          selectedCover = image;
+                          selectedCover = croppedImage;
                         });
                       }
                     },
@@ -7675,7 +7775,7 @@ class _EditProfileScreenState
       final files = response.files;
       if (files == null || files.isEmpty || !mounted) return;
 
-      final recovered = await _cropMindoDpSquare(files.first);
+      final recovered = await _cropMindoDpSquare(context, files.first);
       if (recovered == null || !mounted) return;
       setState(() => selectedImage = recovered);
     } catch (e, stack) {
@@ -7731,7 +7831,7 @@ class _EditProfileScreenState
 
       if (image == null || !mounted) return;
 
-      final croppedImage = await _cropMindoDpSquare(image);
+      final croppedImage = await _cropMindoDpSquare(context, image);
       if (croppedImage == null || !mounted) return;
 
       setState(() {
@@ -8658,7 +8758,7 @@ onTap: () async {
   );
 
   if (image != null && mounted) {
-    final croppedImage = await _cropMindoDpSquare(image);
+    final croppedImage = await _cropMindoDpSquare(context, image);
     if (croppedImage == null || !mounted) return;
     setState(() {
       _selectedRoomImage = croppedImage;
@@ -8687,7 +8787,7 @@ maxHeight: 800,
 );
 
 if (image != null && mounted) {
-final croppedImage = await _cropMindoDpSquare(image);
+final croppedImage = await _cropMindoDpSquare(context, image);
 if (croppedImage == null || !mounted) return;
 setState(() {
 _selectedRoomImage = croppedImage;
