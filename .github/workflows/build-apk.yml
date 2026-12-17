@@ -220,7 +220,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 - <<'PY'
+          python3 - <<'PYCODE'
           from pathlib import Path
           import re
 
@@ -228,15 +228,18 @@ jobs:
               Path.home() / ".pub-cache" / "hosted",
               Path.home() / ".pub-cache" / "git",
           ]
-          changed = []
-          checked = 0
-
           patterns = [
-              (re.compile(r"(?m)^(\\s*compileSdkVersion\\s+)(\\d+)"), r"\\g<1>36"),
-              (re.compile(r"(?m)^(\\s*compileSdk\\s*=\\s*)(\\d+)"), r"\\g<1>36"),
-              (re.compile(r"(?m)^(\\s*compileSdk\\s*\\(\\s*)(\\d+)(\\s*\\))"), r"\\g<1>36\\g<3>"),
+              # Groovy: compileSdkVersion flutter.compileSdkVersion / 33
+              (re.compile(r"(?m)^(\s*compileSdkVersion\s+).*$"), r"\g<1>36"),
+              (re.compile(r"(?m)^(\s*compileSdkVersion\s*=\s*).*$"), r"\g<1>36"),
+              # Kotlin DSL: compileSdk = flutter.compileSdkVersion / 33
+              (re.compile(r"(?m)^(\s*compileSdk\s*=\s*).*$"), r"\g<1>36"),
+              # Function-style declarations, if used by a plugin.
+              (re.compile(r"(?m)^(\s*compileSdk\s*\(\s*).*?(\s*\))\s*$"), r"\g<1>36\g<2>"),
           ]
 
+          inspected = 0
+          changed = []
           for root in roots:
               if not root.exists():
                   continue
@@ -247,44 +250,43 @@ jobs:
                       original = gradle_file.read_text()
                   except (OSError, UnicodeDecodeError):
                       continue
+                  inspected += 1
                   updated = original
                   for pattern, replacement in patterns:
                       updated = pattern.sub(replacement, updated)
-                  checked += 1
                   if updated != original:
                       gradle_file.write_text(updated)
                       changed.append(str(gradle_file))
 
-          print(f"Inspected {checked} cached Flutter plugin Gradle files.")
-          print(f"Updated {len(changed)} plugin files to compileSdk 36.")
+          print(f"Inspected {inspected} cached plugin Gradle files.")
+          print(f"Updated {len(changed)} plugin Gradle files to compileSdk 36.")
           for path in changed:
               print(f"UPDATED: {path}")
 
-          if checked == 0:
-              raise SystemExit("No cached Flutter plugin Android Gradle files were found.")
-          PY
-      - name: Skip crashing lint tasks in third-party Android plugins
-        working-directory: mobile
-        shell: bash
-        run: |
-          if [ -f android/build.gradle ]; then
-            GRADLE_FILE="android/build.gradle"
-          elif [ -f android/build.gradle.kts ]; then
-            GRADLE_FILE="android/build.gradle.kts"
-          else
-            echo "Android root Gradle build file not found" >&2
-            exit 1
-          fi
-          cat >> "$GRADLE_FILE" <<'GRADLE'
+          if inspected == 0:
+              raise SystemExit("No cached plugin Android Gradle files were found.")
 
-          subprojects {
-              tasks.configureEach {
-                  if (project.path != ":app" && name.startsWith("lint")) {
-                      enabled = false
-                  }
-              }
-          }
-          GRADLE
+          # Confirm every Android plugin module now declares SDK 36 wherever
+          # it declares compileSdk; fail early with the offending file otherwise.
+          failures = []
+          for root in roots:
+              if not root.exists():
+                  continue
+              for gradle_file in root.rglob("android/build.gradle*"):
+                  if gradle_file.name not in ("build.gradle", "build.gradle.kts"):
+                      continue
+                  try:
+                      data = gradle_file.read_text()
+                  except (OSError, UnicodeDecodeError):
+                      continue
+                  for line_no, line in enumerate(data.splitlines(), 1):
+                      if re.match(r"^\s*compileSdkVersion\s+", line) or re.match(r"^\s*compileSdk\s*=", line):
+                          if not re.search(r"\b36\b", line):
+                              failures.append(f"{gradle_file}:{line_no}: {line.strip()}")
+          if failures:
+              raise SystemExit("Some plugin compileSdk declarations were not updated:\n" + "\n".join(failures))
+          print("Verified cached plugin compileSdk declarations are set to 36.")
+          PYCODE
       - name: Build APK
         working-directory: mobile
         shell: bash
