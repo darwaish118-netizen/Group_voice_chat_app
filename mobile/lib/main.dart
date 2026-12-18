@@ -10314,7 +10314,12 @@ Future<void> loadRoomMembers() async {
         elevation: 0,
         backgroundColor: const Color(0xFF211A35),
         foregroundColor: Colors.white,
-        title: SizedBox(
+        title: Transform.translate(
+          offset: const Offset(-1.32, 0), // Shift complete header left by 0.6%.
+          child: Transform.scale(
+            scale: 1.01, // Enlarge the complete header by 1%.
+            alignment: Alignment.centerLeft,
+            child: SizedBox(
   width: 220,
   height: 76,
   child: Stack(
@@ -10439,6 +10444,8 @@ Future<void> loadRoomMembers() async {
     ],
   ),
 ),
+          ),
+        ),
 actions: [
   // Share button with gold circular outline.
   Padding(
@@ -10594,7 +10601,9 @@ actions: [
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-            child: Row(
+            child: Transform.translate(
+              offset: const Offset(0, -2.0), // Move both controls up by 5% of their ~40px height.
+              child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 // Compact merged trophy + room coin total pill.
@@ -10734,6 +10743,7 @@ actions: [
                   ),
                 ),
               ],
+              ),
             ),
           ),
           const SizedBox(height: 7),
