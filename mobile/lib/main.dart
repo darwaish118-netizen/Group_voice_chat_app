@@ -10378,15 +10378,15 @@ Future<void> loadRoomMembers() async {
 
       // Dynamic room ID beside the embedded ID emblem.
       Positioned(
-        left: 91,
+        left: 80,
         right: 42,
-        bottom: 13,
+        bottom: 15.3,
         height: 18,
         child: Align(
           alignment: Alignment.centerLeft,
           child: AnimatedRainbowText(
-            text: 'ID: ${widget.ownerPublicUid}',
-            fontSize: 11,
+            text: widget.ownerPublicUid,
+            fontSize: 11.44,
             fontWeight: FontWeight.normal,
           ),
         ),
@@ -10394,8 +10394,8 @@ Future<void> loadRoomMembers() async {
 
       // Keep the existing bookmark action and follow state.
       Positioned(
-        right: 7,
-        top: 19,
+        right: 9.2,
+        top: 20.5,
         child: GestureDetector(
           onTap: _toggleRoomFollowFromHeader,
           child: Container(
@@ -11445,45 +11445,55 @@ class ScrollingRainbowRoomName extends StatefulWidget {
 class _ScrollingRainbowRoomNameState
     extends State<ScrollingRainbowRoomName> {
   final ScrollController _scrollController = ScrollController();
-  Timer? _scrollTimer;
+  bool _marqueeRunning = false;
 
   @override
   void initState() {
     super.initState();
-    _startScrolling();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _runMarquee());
   }
 
-  void _startScrolling() {
-    _scrollTimer?.cancel();
+  @override
+  void didUpdateWidget(covariant ScrollingRainbowRoomName oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text) {
+      if (_scrollController.hasClients) {
+        _scrollController.jumpTo(0);
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) => _runMarquee());
+    }
+  }
 
-    _scrollTimer = Timer.periodic(
-      const Duration(milliseconds: 40),
-      (timer) async {
-        if (!_scrollController.hasClients) return;
+  Future<void> _runMarquee() async {
+    if (_marqueeRunning || !mounted) return;
+    _marqueeRunning = true;
 
-        final position = _scrollController.position;
+    while (mounted) {
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      if (!mounted) break;
+      if (!_scrollController.hasClients) continue;
 
-        if (position.maxScrollExtent <= 0) return;
+      final maxExtent = _scrollController.position.maxScrollExtent;
+      if (maxExtent <= 0) continue;
 
-double nextOffset = _scrollController.offset + 1.0;
+      // Constant linear speed avoids the repeated, overlapping animations
+      // that caused the room name to stutter.
+      const double pixelsPerSecond = 28.0;
+      final durationMs = (maxExtent / pixelsPerSecond * 1000).round();
+      await _scrollController.animateTo(
+        maxExtent,
+        duration: Duration(milliseconds: durationMs.clamp(1, 120000)),
+        curve: Curves.linear,
+      );
+      if (!mounted) break;
 
-if (nextOffset >= position.maxScrollExtent) {
-  _scrollController.jumpTo(0);
-  return;
-}
-
-        await _scrollController.animateTo(
-          nextOffset,
-          duration: const Duration(milliseconds: 40),
-          curve: Curves.linear,
-        );
-      },
-    );
+      _scrollController.jumpTo(0);
+    }
+    _marqueeRunning = false;
   }
 
   @override
   void dispose() {
-    _scrollTimer?.cancel();
     _scrollController.dispose();
     super.dispose();
   }
