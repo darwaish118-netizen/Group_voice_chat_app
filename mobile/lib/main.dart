@@ -10329,9 +10329,9 @@ Future<void> loadRoomMembers() async {
       // Room DP sits inside the transparent circular opening.
       Positioned(
         left: 8,
-        top: 17,
-        width: 43,
-        height: 43,
+        top: 16.57,
+        width: 43.43,
+        height: 43.43,
         child: ClipOval(
           child: widget.coverImageUrl != null &&
                   widget.coverImageUrl!.isNotEmpty
@@ -10378,15 +10378,15 @@ Future<void> loadRoomMembers() async {
 
       // Dynamic room ID beside the embedded ID emblem.
       Positioned(
-        left: 80,
+        left: 82.4,
         right: 42,
-        bottom: 15.3,
+        bottom: 15.66,
         height: 18,
         child: Align(
           alignment: Alignment.centerLeft,
           child: AnimatedRainbowText(
             text: widget.ownerPublicUid,
-            fontSize: 11.44,
+            fontSize: 11.6688,
             fontWeight: FontWeight.normal,
           ),
         ),
@@ -10395,7 +10395,7 @@ Future<void> loadRoomMembers() async {
       // Keep the existing bookmark action and follow state.
       Positioned(
         right: 9.2,
-        top: 20.5,
+        top: 20.97,
         child: GestureDetector(
           onTap: _toggleRoomFollowFromHeader,
           child: Container(
@@ -11442,8 +11442,7 @@ class ScrollingRainbowRoomName extends StatefulWidget {
       _ScrollingRainbowRoomNameState();
 }
 
-class _ScrollingRainbowRoomNameState
-    extends State<ScrollingRainbowRoomName> {
+class _ScrollingRainbowRoomNameState extends State<ScrollingRainbowRoomName> {
   final ScrollController _scrollController = ScrollController();
   bool _marqueeRunning = false;
 
@@ -11469,25 +11468,30 @@ class _ScrollingRainbowRoomNameState
     _marqueeRunning = true;
 
     while (mounted) {
-      await Future<void>.delayed(const Duration(milliseconds: 350));
+      // Wait for layout so the horizontal viewport has its real width.
+      await Future<void>.delayed(const Duration(milliseconds: 250));
       if (!mounted) break;
       if (!_scrollController.hasClients) continue;
 
-      final maxExtent = _scrollController.position.maxScrollExtent;
-      if (maxExtent <= 0) continue;
+      final position = _scrollController.position;
+      if (!position.hasContentDimensions) continue;
+      final maxExtent = position.maxScrollExtent;
+      if (maxExtent <= 1) continue;
 
-      // Constant linear speed avoids the repeated, overlapping animations
-      // that caused the room name to stutter.
-      const double pixelsPerSecond = 28.0;
+      // Smooth constant-speed movement; pause briefly at the end before
+      // returning to the beginning, then repeat continuously.
+      const double pixelsPerSecond = 42.0;
       final durationMs = (maxExtent / pixelsPerSecond * 1000).round();
       await _scrollController.animateTo(
         maxExtent,
-        duration: Duration(milliseconds: durationMs.clamp(1, 120000)),
+        duration: Duration(milliseconds: durationMs.clamp(350, 120000)),
         curve: Curves.linear,
       );
       if (!mounted) break;
-
+      await Future<void>.delayed(const Duration(milliseconds: 450));
+      if (!mounted || !_scrollController.hasClients) break;
       _scrollController.jumpTo(0);
+      await Future<void>.delayed(const Duration(milliseconds: 180));
     }
     _marqueeRunning = false;
   }
@@ -11500,37 +11504,39 @@ class _ScrollingRainbowRoomNameState
 
   @override
   Widget build(BuildContext context) {
-    return ShaderMask(
-      blendMode: BlendMode.srcIn,
-      shaderCallback: (bounds) {
-        return const LinearGradient(
+    return ClipRect(
+      child: ShaderMask(
+        blendMode: BlendMode.srcIn,
+        shaderCallback: (bounds) => const LinearGradient(
           colors: [
             Color(0xFFFFD700),
             Color(0xFFFF69B4),
             Color(0xFF00E5FF),
             Color(0xFFFFD700),
           ],
-        ).createShader(bounds);
-      },
-      child: SingleChildScrollView(
-        controller: _scrollController,
-        scrollDirection: Axis.horizontal,
-        physics: const NeverScrollableScrollPhysics(),
-        child: Text(
-          widget.text,
-          maxLines: 1,
-          softWrap: false,
-          style: TextStyle(
-            fontSize: widget.fontSize,
-            fontWeight: widget.fontWeight,
-            color: Colors.white,
+        ).createShader(bounds),
+        child: SizedBox(
+          width: double.infinity,
+          child: SingleChildScrollView(
+            controller: _scrollController,
+            scrollDirection: Axis.horizontal,
+            physics: const NeverScrollableScrollPhysics(),
+            child: Text(
+              widget.text,
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                fontSize: widget.fontSize,
+                fontWeight: widget.fontWeight,
+                color: Colors.white,
+              ),
+            ),
           ),
         ),
       ),
     );
   }
 }
-
 
 class RoomCoverMarqueeRainbowText extends StatefulWidget {
   final String text;
