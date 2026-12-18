@@ -10307,13 +10307,14 @@ Future<void> loadRoomMembers() async {
       backgroundColor:
           const Color(0xFF211A35),
       appBar: AppBar(
-          automaticallyImplyLeading: false,
-        backgroundColor:
-            const Color(0xFF211A35),
-        foregroundColor:
-            Colors.white,
-
-title: SizedBox(
+        automaticallyImplyLeading: false,
+        toolbarHeight: 76,
+        titleSpacing: 0,
+        centerTitle: false,
+        elevation: 0,
+        backgroundColor: const Color(0xFF211A35),
+        foregroundColor: Colors.white,
+        title: SizedBox(
   width: 220,
   height: 76,
   child: Stack(
