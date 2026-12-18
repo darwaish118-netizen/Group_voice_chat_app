@@ -10328,10 +10328,10 @@ Future<void> loadRoomMembers() async {
 
       // Room DP sits inside the transparent circular opening.
       Positioned(
-        left: 8,
+        left: 9.54, // DP shifted right by 0.7% of the 220px header width.
         top: 16.04,
-        width: 43.73,
-        height: 43.73,
+        width: 44.17, // DP enlarged by 1%.
+        height: 44.17,
         child: ClipOval(
           child: widget.coverImageUrl != null &&
                   widget.coverImageUrl!.isNotEmpty
@@ -10380,14 +10380,14 @@ Future<void> loadRoomMembers() async {
       Positioned(
         left: 93.4,
         right: 42,
-        bottom: 17.94,
+        bottom: 19.46, // ID shifted up by 2% of the 76px header height.
         height: 18,
         child: Align(
           alignment: Alignment.centerLeft,
           child: AnimatedRainbowText(
             text: widget.ownerPublicUid,
             fontSize: 11.9022,
-            fontWeight: FontWeight.normal,
+            fontWeight: FontWeight.bold,
           ),
         ),
       ),
@@ -10395,7 +10395,7 @@ Future<void> loadRoomMembers() async {
       // Keep the existing bookmark action and follow state.
       Positioned(
         right: 9.2,
-        top: 21.50,
+        top: 22.03, // Bookmark shifted down by 0.7% of the 76px header height.
         child: GestureDetector(
           onTap: _toggleRoomFollowFromHeader,
           child: Container(
