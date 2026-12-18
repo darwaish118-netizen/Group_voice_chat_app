@@ -10314,90 +10314,125 @@ Future<void> loadRoomMembers() async {
             Colors.white,
 
 title: SizedBox(
+  width: 220,
   height: 76,
   child: Stack(
+    fit: StackFit.expand,
     children: [
+      // Approved transparent PNG header frame.
+      Image.asset(
+        'assets/room_top_name_header.png',
+        fit: BoxFit.fill,
+      ),
+
+      // Room DP sits inside the transparent circular opening.
       Positioned(
-        left: 0,
-        right: 40,
-        top: 0,
-        bottom: 0,
-        child: Container(
-          decoration: BoxDecoration(
-            color: const Color(0xFFF8F1DF),
-            borderRadius: BorderRadius.circular(38),
-            border: Border.all(
-              color: const Color(0xFFD6A64F),
-              width: 2,
-            ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.only(left: 70),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: ScrollingRainbowRoomName(
-                        text: widget.roomName,
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
+        left: 8,
+        top: 17,
+        width: 43,
+        height: 43,
+        child: ClipOval(
+          child: widget.coverImageUrl != null &&
+                  widget.coverImageUrl!.isNotEmpty
+              ? Image.network(
+                  widget.coverImageUrl!,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
+                    color: const Color(0xFF321449),
+                    alignment: Alignment.center,
+                    child: const Icon(
+                      Icons.home_work,
+                      color: Colors.white,
+                      size: 23,
                     ),
-                    const SizedBox(width: 5),
-                    GestureDetector(
-                      onTap: _toggleRoomFollowFromHeader,
-                      child: Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: const Color(0xFF321449),
-                          border: Border.all(color: const Color(0xFFFFD36A), width: 1.4),
-                          boxShadow: [BoxShadow(color: const Color(0xFFFF4FD8).withOpacity(.35), blurRadius: 8)],
-                        ),
-                        child: Center(
-                          child: _roomFollowLoading
-                              ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFFFD36A)))
-                              : Icon(_isRoomFollowed ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-                                  size: 20, color: const Color(0xFFFFD36A)),
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
+                )
+              : Container(
+                  color: const Color(0xFF321449),
+                  alignment: Alignment.center,
+                  child: const Icon(
+                    Icons.home_work,
+                    color: Colors.white,
+                    size: 23,
+                  ),
                 ),
-                const SizedBox(height: 2),
-                AnimatedRainbowText(
-                  text: 'ID: ${widget.ownerPublicUid}',
-                  fontSize: 12,
-                  fontWeight: FontWeight.normal,
-                ),
-              ],
-            ),
+        ),
+      ),
+
+      // Dynamic room name over the black carbon-fiber bar.
+      Positioned(
+        left: 91,
+        right: 42,
+        top: 15,
+        height: 25,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: ScrollingRainbowRoomName(
+            text: widget.roomName,
+            fontSize: 15,
+            fontWeight: FontWeight.bold,
           ),
         ),
       ),
+
+      // Dynamic room ID beside the embedded ID emblem.
       Positioned(
-        left: 5,
-        top: 10,
-        child: CircleAvatar(
-          radius: 28,
-          backgroundColor: Colors.deepPurple,
-          backgroundImage:
-              widget.coverImageUrl != null &&
-                      widget.coverImageUrl!.isNotEmpty
-                  ? NetworkImage(widget.coverImageUrl!)
-                  : null,
-          child: widget.coverImageUrl == null ||
-                  widget.coverImageUrl!.isEmpty
-              ? const Icon(
-                  Icons.home_work,
-                  color: Colors.white,
-                  size: 28,
-                )
-              : null,
+        left: 91,
+        right: 42,
+        bottom: 13,
+        height: 18,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: AnimatedRainbowText(
+            text: 'ID: ${widget.ownerPublicUid}',
+            fontSize: 11,
+            fontWeight: FontWeight.normal,
+          ),
+        ),
+      ),
+
+      // Keep the existing bookmark action and follow state.
+      Positioned(
+        right: 7,
+        top: 19,
+        child: GestureDetector(
+          onTap: _toggleRoomFollowFromHeader,
+          child: Container(
+            width: 31,
+            height: 31,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: const Color(0xFF321449),
+              border: Border.all(
+                color: const Color(0xFFFFD36A),
+                width: 1.3,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFFFF4FD8).withOpacity(.30),
+                  blurRadius: 7,
+                ),
+              ],
+            ),
+            child: Center(
+              child: _roomFollowLoading
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Color(0xFFFFD36A),
+                      ),
+                    )
+                  : Icon(
+                      _isRoomFollowed
+                          ? Icons.bookmark_rounded
+                          : Icons.bookmark_border_rounded,
+                      size: 18,
+                      color: const Color(0xFFFFD36A),
+                    ),
+            ),
+          ),
         ),
       ),
     ],
