@@ -10314,12 +10314,7 @@ Future<void> loadRoomMembers() async {
         elevation: 0,
         backgroundColor: const Color(0xFF211A35),
         foregroundColor: Colors.white,
-        title: Transform.translate(
-          offset: const Offset(-1.32, 0), // Shift complete header left by 0.6%.
-          child: Transform.scale(
-            scale: 1.01, // Enlarge the complete header by 1%.
-            alignment: Alignment.centerLeft,
-            child: SizedBox(
+        title: SizedBox(
   width: 220,
   height: 76,
   child: Stack(
@@ -10333,10 +10328,10 @@ Future<void> loadRoomMembers() async {
 
       // Room DP sits inside the transparent circular opening.
       Positioned(
-        left: 9.54, // DP shifted right by 0.7% of the 220px header width.
+        left: 7.34, // DP shifted 1% left across the 220px header width.
         top: 16.04,
-        width: 44.17, // DP enlarged by 1%.
-        height: 44.17,
+        width: 44.83, // DP enlarged by 1.5% from its previous size.
+        height: 44.83,
         child: ClipOval(
           child: widget.coverImageUrl != null &&
                   widget.coverImageUrl!.isNotEmpty
@@ -10444,8 +10439,6 @@ Future<void> loadRoomMembers() async {
     ],
   ),
 ),
-          ),
-        ),
 actions: [
   // Share button with gold circular outline.
   Padding(
@@ -10601,13 +10594,13 @@ actions: [
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-            child: Transform.translate(
-              offset: const Offset(0, -2.0), // Move both controls up by 5% of their ~40px height.
-              child: Row(
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 // Compact merged trophy + room coin total pill.
-                InkWell(
+                Transform.translate(
+                  offset: const Offset(0, -6), // 15% of the 40px control height.
+                  child: InkWell(
                   borderRadius: BorderRadius.circular(22),
                   onTap: () {
                     Navigator.push(
@@ -10672,10 +10665,13 @@ actions: [
                       ],
                     ),
                   ),
+                  ),
                 ),
 
                 // Members button aligned below the power button.
-                InkWell(
+                Transform.translate(
+                  offset: const Offset(0, -5.7), // 15% of the 38px control height.
+                  child: InkWell(
                   borderRadius: BorderRadius.circular(30),
                   onTap: () {
                     Navigator.push(
@@ -10741,9 +10737,9 @@ actions: [
                       ],
                     ),
                   ),
+                  ),
                 ),
               ],
-              ),
             ),
           ),
           const SizedBox(height: 7),
