@@ -10329,9 +10329,9 @@ Future<void> loadRoomMembers() async {
       // Room DP sits inside the transparent circular opening.
       Positioned(
         left: 8,
-        top: 16.57,
-        width: 43.43,
-        height: 43.43,
+        top: 16.04,
+        width: 43.73,
+        height: 43.73,
         child: ClipOval(
           child: widget.coverImageUrl != null &&
                   widget.coverImageUrl!.isNotEmpty
@@ -10362,7 +10362,7 @@ Future<void> loadRoomMembers() async {
 
       // Dynamic room name over the black carbon-fiber bar.
       Positioned(
-        left: 91,
+        left: 80,
         right: 42,
         top: 15,
         height: 25,
@@ -10378,15 +10378,15 @@ Future<void> loadRoomMembers() async {
 
       // Dynamic room ID beside the embedded ID emblem.
       Positioned(
-        left: 82.4,
+        left: 93.4,
         right: 42,
-        bottom: 15.66,
+        bottom: 17.94,
         height: 18,
         child: Align(
           alignment: Alignment.centerLeft,
           child: AnimatedRainbowText(
             text: widget.ownerPublicUid,
-            fontSize: 11.6688,
+            fontSize: 11.9022,
             fontWeight: FontWeight.normal,
           ),
         ),
@@ -10395,7 +10395,7 @@ Future<void> loadRoomMembers() async {
       // Keep the existing bookmark action and follow state.
       Positioned(
         right: 9.2,
-        top: 20.97,
+        top: 21.50,
         child: GestureDetector(
           onTap: _toggleRoomFollowFromHeader,
           child: Container(
@@ -11440,6 +11440,123 @@ class ScrollingRainbowRoomName extends StatefulWidget {
   @override
   State<ScrollingRainbowRoomName> createState() =>
       _ScrollingRainbowRoomNameState();
+}
+
+class _ScrollingRainbowRoomNameState extends State<ScrollingRainbowRoomName>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  double _textWidth = 0;
+  double _viewportWidth = 0;
+  double _travelDistance = 0;
+  String _measuredText = '';
+
+  TextStyle get _style => TextStyle(
+        fontSize: widget.fontSize,
+        fontWeight: widget.fontWeight,
+        color: Colors.white,
+      );
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(vsync: this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measureAndStart());
+  }
+
+  @override
+  void didUpdateWidget(covariant ScrollingRainbowRoomName oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text ||
+        oldWidget.fontSize != widget.fontSize ||
+        oldWidget.fontWeight != widget.fontWeight) {
+      _controller.stop();
+      _controller.value = 0;
+      _measuredText = '';
+      WidgetsBinding.instance.addPostFrameCallback((_) => _measureAndStart());
+    }
+  }
+
+  void _measureAndStart() {
+    if (!mounted || _viewportWidth <= 0) return;
+    final painter = TextPainter(
+      text: TextSpan(text: widget.text, style: _style),
+      maxLines: 1,
+      textDirection: TextDirection.ltr,
+    )..layout();
+    _textWidth = painter.width;
+    _travelDistance = _textWidth - _viewportWidth;
+    _measuredText = widget.text;
+
+    _controller.stop();
+    _controller.value = 0;
+    if (_travelDistance <= 1) return;
+
+    // Scroll at a steady pace, then pause briefly before restarting.
+    final totalTravel = _travelDistance + 28;
+    _controller.duration = Duration(
+      milliseconds: ((totalTravel / 34) * 1000).round().clamp(900, 30000),
+    );
+    _controller.repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        if ((width - _viewportWidth).abs() > 0.5 ||
+            _measuredText != widget.text) {
+          _viewportWidth = width;
+          WidgetsBinding.instance.addPostFrameCallback((_) => _measureAndStart());
+        }
+
+        return ClipRect(
+          child: ShaderMask(
+            blendMode: BlendMode.srcIn,
+            shaderCallback: (bounds) => const LinearGradient(
+              colors: [
+                Color(0xFFFFD700),
+                Color(0xFFFF69B4),
+                Color(0xFF00E5FF),
+                Color(0xFFFFD700),
+              ],
+            ).createShader(bounds),
+            child: SizedBox(
+              width: width,
+              child: AnimatedBuilder(
+                animation: _controller,
+                builder: (context, child) {
+                  final distance = _travelDistance > 1
+                      ? (_travelDistance + 28) * _controller.value
+                      : 0.0;
+                  return Transform.translate(
+                    offset: Offset(-distance, 0),
+                    child: child,
+                  );
+                },
+                child: SizedBox(
+                  width: _textWidth > width ? _textWidth + 28 : width,
+                  child: Text(
+                    widget.text,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    style: _style,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _ScrollingRainbowRoomNameState extends State<ScrollingRainbowRoomName> {
