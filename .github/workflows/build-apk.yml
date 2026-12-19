@@ -297,43 +297,47 @@ jobs:
 
           echo "Configured third-party Android lint tasks to be skipped in $GRADLE_FILE"
           tail -n 12 "$GRADLE_FILE"
-      - name: Build APK
+      - name: Build Google Play Android App Bundle
         working-directory: mobile
+        run: flutter build appbundle --release
+
+      - name: Build Android testing APKs (per ABI)
+        working-directory: mobile
+        run: flutter build apk --release --split-per-abi
+
+      - name: Verify Android release outputs
         shell: bash
         run: |
           set -euo pipefail
-          for attempt in 1 2 3; do
-            echo "Building release APK (attempt $attempt/3)..."
-            if flutter build apk --release; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 3 ]; then
-              echo "Build failed; waiting before retry..."
-              sleep $((attempt * 20))
-            fi
-          done
-          echo "APK build failed after 3 attempts." >&2
-          exit 1
-      - name: Verify Android APK
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK_PATH="${GITHUB_WORKSPACE}/mobile/build/app/outputs/flutter-apk/app-release.apk"
-          if [ ! -s "$APK_PATH" ]; then
-            echo "Android APK was not found or is empty: $APK_PATH" >&2
-            find "${GITHUB_WORKSPACE}/mobile/build" -type f \( -name '*.apk' -o -name '*.aab' -o -name '*.ipa' \) -print || true
+          OUT="${GITHUB_WORKSPACE}/mobile/build/app/outputs"
+          AAB="$OUT/bundle/release/app-release.aab"
+          APK_DIR="$OUT/flutter-apk"
+          test -s "$AAB" || { echo "AAB missing: $AAB" >&2; exit 1; }
+          compgen -G "$APK_DIR/*-release.apk" >/dev/null || {
+            echo "Split APKs missing in $APK_DIR" >&2
+            find "$OUT" -type f -print || true
             exit 1
-          fi
-          echo "Verified Android APK:"
-          ls -lh "$APK_PATH"
-          file "$APK_PATH"
-      - name: Upload Android APK
+          }
+          echo "Google Play bundle:"
+          ls -lh "$AAB"
+          echo "Testing APKs:"
+          ls -lh "$APK_DIR"/*-release.apk
+
+      - name: Upload Google Play AAB
         uses: actions/upload-artifact@v4
         with:
-          name: mindo-android-apk-release
-          path: ${{ github.workspace }}/mobile/build/app/outputs/flutter-apk/app-release.apk
+          name: mindo-google-play-aab
+          path: mobile/build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
+
+      - name: Upload Android testing APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: mindo-android-testing-apks
+          path: mobile/build/app/outputs/flutter-apk/*-release.apk
+          if-no-files-found: error
+          retention-days: 14
 
   build-ios:
     runs-on: macos-26-intel
@@ -382,11 +386,13 @@ jobs:
       - name: Get dependencies
         working-directory: mobile
         run: flutter pub get
-      - name: Build iOS (unsigned)
+      - name: Build iOS (unsigned validation only)
         working-directory: mobile
         run: flutter build ios --release --no-codesign
-      - name: Upload iOS app bundle
+      - name: Upload unsigned iOS build for CI inspection (not App Store distributable)
         uses: actions/upload-artifact@v4
         with:
           name: mindo-ios-runner-app-unsigned
           path: mobile/build/ios/iphoneos/Runner.app
+          if-no-files-found: error
+          retention-days: 7
