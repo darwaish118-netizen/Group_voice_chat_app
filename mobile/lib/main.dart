@@ -16,6 +16,10 @@ import 'package:flutter_svga_easyplayer/flutter_svga_easyplayer.dart';
 import 'package:video_player/video_player.dart';
 import 'package:livekit_client/livekit_client.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:ffmpeg_kit_flutter_new_full/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter_new_full/return_code.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 /// In-app square crop editor shared by registration, profile DP and room DP.
@@ -855,6 +859,33 @@ Future<Map<String, dynamic>> createRoom(
 
     throw Exception(message);
   }
+  Future<Map<String, dynamic>> startRoomMusicIngress(
+    String token,
+    String roomId,
+    String trackTitle,
+  ) async {
+    final response = await http.post(
+      Uri.parse('$apiBaseUrl/api/rooms/$roomId/music/start'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({'trackTitle': trackTitle}),
+    ).timeout(const Duration(seconds: 25));
+    return _handleResponse(response);
+  }
+
+  Future<Map<String, dynamic>> stopRoomMusicIngress(
+    String token,
+    String roomId,
+  ) async {
+    final response = await http.post(
+      Uri.parse('$apiBaseUrl/api/rooms/$roomId/music/stop'),
+      headers: {'Authorization': 'Bearer $token'},
+    ).timeout(const Duration(seconds: 20));
+    return _handleResponse(response);
+  }
+
   Future<Map<String, dynamic>> getLiveKitToken(String token, String roomId) async {
     final response = await http
         .post(
@@ -867,6 +898,525 @@ Future<Map<String, dynamic>> createRoom(
 }
 
 final ApiService api = ApiService();
+
+// ============================================================
+// MINDO ROOM MUSIC PLAYER — device-local playlist + direct RTMP broadcast
+// Playlist files stay inside app documents storage. Only encoded live audio
+// is sent to LiveKit Ingress; no MP3 file is uploaded or retained on server.
+// ============================================================
+
+class _MindoLocalTrack {
+  const _MindoLocalTrack({required this.title, required this.path});
+  final String title;
+  final String path;
+
+  Map<String, dynamic> toJson() => {'title': title, 'path': path};
+  factory _MindoLocalTrack.fromJson(Map<String, dynamic> json) =>
+      _MindoLocalTrack(
+        title: (json['title'] ?? 'Unknown track').toString(),
+        path: (json['path'] ?? '').toString(),
+      );
+}
+
+class MindoMusicPlayerScreen extends StatefulWidget {
+  const MindoMusicPlayerScreen({
+    super.key,
+    required this.token,
+    required this.roomId,
+    required this.roomName,
+  });
+
+  final String token;
+  final String roomId;
+  final String roomName;
+
+  @override
+  State<MindoMusicPlayerScreen> createState() => _MindoMusicPlayerScreenState();
+}
+
+class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
+    with SingleTickerProviderStateMixin {
+  static const _playlistKey = 'mindo_local_mp3_playlist_v1';
+  static const _gold = Color(0xFFE8C46A);
+  static const _panel = Color(0xFF211638);
+
+  final AudioPlayer _player = AudioPlayer();
+  final List<_MindoLocalTrack> _tracks = [];
+  late final AnimationController _discController;
+  StreamSubscription<Duration>? _positionSubscription;
+  StreamSubscription<void>? _completeSubscription;
+
+  int _selectedIndex = -1;
+  Duration _position = Duration.zero;
+  Duration _duration = Duration.zero;
+  bool _playing = false;
+  bool _busy = false;
+  bool _shuffle = false;
+  bool _repeat = false;
+  double _volume = 0.85;
+  String? _rtmpPublishUrl;
+  int? _djSlot;
+  int? _ffmpegSessionId;
+  int _playGeneration = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _discController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 12),
+    );
+    _positionSubscription = _player.onPositionChanged.listen((value) {
+      if (mounted) setState(() => _position = value);
+    });
+    _player.onDurationChanged.listen((value) {
+      if (mounted) setState(() => _duration = value);
+    });
+    _completeSubscription = _player.onPlayerComplete.listen((_) {
+      if (_repeat && _selectedIndex >= 0) {
+        _playSelected(_selectedIndex, startAt: Duration.zero);
+      } else {
+        _playNext();
+      }
+    });
+    _loadPlaylist();
+  }
+
+  Future<void> _loadPlaylist() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_playlistKey);
+    if (raw != null) {
+      try {
+        final decoded = jsonDecode(raw) as List;
+        _tracks
+          ..clear()
+          ..addAll(decoded.whereType<Map>().map((e) =>
+              _MindoLocalTrack.fromJson(Map<String, dynamic>.from(e))));
+      } catch (e) {
+        debugPrint('MINDO playlist metadata could not be read: $e');
+      }
+    }
+    // Remove only stale playlist references; never delete files on logout.
+    _tracks.removeWhere((track) => !File(track.path).existsSync());
+    await _savePlaylist();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _savePlaylist() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _playlistKey,
+      jsonEncode(_tracks.map((track) => track.toJson()).toList()),
+    );
+  }
+
+  Future<void> _addMp3() async {
+    if (_busy) return;
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['mp3'],
+        allowMultiple: true,
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final docs = await getApplicationDocumentsDirectory();
+      final musicDir = Directory('${docs.path}/MINDO_Music');
+      await musicDir.create(recursive: true);
+      int added = 0;
+      for (final picked in result.files) {
+        final safeName = picked.name.replaceAll(RegExp(r'[^A-Za-z0-9._ -]'), '_');
+        final target = File(
+          '${musicDir.path}/${DateTime.now().microsecondsSinceEpoch}_${safeName}',
+        );
+        if (picked.path != null && await File(picked.path!).exists()) {
+          await File(picked.path!).copy(target.path);
+        } else if (picked.bytes != null) {
+          await target.writeAsBytes(picked.bytes!, flush: true);
+        } else {
+          continue;
+        }
+        _tracks.add(_MindoLocalTrack(
+          title: picked.name.replaceAll(RegExp(r'\.mp3$', caseSensitive: false), ''),
+          path: target.path,
+        ));
+        added++;
+      }
+      await _savePlaylist();
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(added == 0 ? 'No MP3 files were added.' : '$added MP3 added to your device playlist.')),
+        );
+      }
+    } catch (e) {
+      _showError('Could not add MP3: $e');
+    }
+  }
+
+  void _showError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: const Color(0xFF8E263B)),
+    );
+  }
+
+  String _quote(String value) => "'${value.replaceAll("'", "'\\''")}'";
+
+  Future<void> _ensureIngress() async {
+    if (_rtmpPublishUrl != null) return;
+    final info = await api.startRoomMusicIngress(
+      widget.token,
+      widget.roomId,
+      _selectedIndex >= 0 ? _tracks[_selectedIndex].title : 'MINDO DJ',
+    );
+    final url = (info['url'] ?? '').toString().trim();
+    final key = (info['streamKey'] ?? '').toString().trim();
+    if (url.isEmpty || key.isEmpty) {
+      throw Exception('Server did not return an RTMP publishing URL.');
+    }
+    _rtmpPublishUrl = '${url.replaceAll(RegExp(r'/+$'), '')}/$key';
+    _djSlot = int.tryParse((info['slot'] ?? '').toString());
+  }
+
+  Future<void> _startRtmpAt(Duration offset) async {
+    await _ensureIngress();
+    final track = _tracks[_selectedIndex];
+    final seconds = (offset.inMilliseconds / 1000).toStringAsFixed(3);
+    final command = '-hide_banner -loglevel error -re -ss $seconds '
+        '-i ${_quote(track.path)} -vn -af volume=${_volume.toStringAsFixed(2)} '
+        '-c:a aac -b:a 96k -ar 44100 -ac 2 '
+        '-f flv ${_quote(_rtmpPublishUrl!)}';
+    final generation = ++_playGeneration;
+    final session = await FFmpegKit.executeAsync(command, (completed) async {
+      final code = await completed.getReturnCode();
+      if (!mounted || generation != _playGeneration) return;
+      if (ReturnCode.isSuccess(code) && _playing) {
+        // Local player completion owns next/repeat behavior.
+        debugPrint('MINDO DJ RTMP source completed.');
+      } else if (ReturnCode.isCancel(code)) {
+        debugPrint('MINDO DJ RTMP stream paused/stopped.');
+      } else if (!_busy && _playing) {
+        final logs = await completed.getOutput();
+        _showError('Music broadcast stopped${logs == null ? '.' : ': $logs'}');
+        await _player.pause();
+        if (mounted) setState(() => _playing = false);
+        _discController.stop();
+      }
+    });
+    _ffmpegSessionId = await session.getSessionId();
+  }
+
+  Future<void> _cancelRtmp() async {
+    _playGeneration++;
+    final id = _ffmpegSessionId;
+    _ffmpegSessionId = null;
+    if (id != null) await FFmpegKit.cancel(id);
+  }
+
+  Future<void> _playSelected(int index, {Duration startAt = Duration.zero}) async {
+    if (_busy || index < 0 || index >= _tracks.length) return;
+    setState(() => _busy = true);
+    try {
+      await _cancelRtmp();
+      await _player.stop();
+      _selectedIndex = index;
+      _position = startAt;
+      _duration = Duration.zero;
+      // Avoid hearing the same DJ audio twice: the room-returned Ingress
+      // track is the monitor; the local player is muted but drives position.
+      await _player.setVolume(0.0);
+      await _startRtmpAt(startAt);
+      await _player.play(DeviceFileSource(_tracks[index].path), position: startAt);
+      if (!mounted) return;
+      setState(() => _playing = true);
+      _discController.repeat();
+    } catch (e) {
+      _showError('DJ broadcast could not start: $e');
+      await _cancelRtmp();
+      if (_rtmpPublishUrl != null) {
+        try { await api.stopRoomMusicIngress(widget.token, widget.roomId); } catch (_) {}
+        _rtmpPublishUrl = null;
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _togglePlay() async {
+    if (_busy) return;
+    if (_selectedIndex < 0) {
+      if (_tracks.isNotEmpty) await _playSelected(0);
+      else await _addMp3();
+      return;
+    }
+    if (_playing) {
+      setState(() => _busy = true);
+      try {
+        _position = await _player.getCurrentPosition() ?? _position;
+        await _cancelRtmp();
+        await _player.pause();
+        if (mounted) setState(() => _playing = false);
+        _discController.stop();
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+    } else {
+      setState(() => _busy = true);
+      try {
+        _position = await _player.getCurrentPosition() ?? _position;
+        await _startRtmpAt(_position);
+        await _player.resume();
+        if (mounted) setState(() => _playing = true);
+        _discController.repeat();
+      } catch (e) {
+        _showError('Music could not resume: $e');
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+    }
+  }
+
+  Future<void> _playNext() async {
+    if (_tracks.isEmpty) return;
+    final next = _shuffle && _tracks.length > 1
+        ? (math.Random().nextInt(_tracks.length - 1) + (_selectedIndex + 1)) % _tracks.length
+        : (_selectedIndex + 1) % _tracks.length;
+    await _playSelected(next);
+  }
+
+  Future<void> _playPrevious() async {
+    if (_position > const Duration(seconds: 3)) {
+      await _playSelected(_selectedIndex, startAt: Duration.zero);
+      return;
+    }
+    if (_tracks.isEmpty) return;
+    await _playSelected((_selectedIndex - 1 + _tracks.length) % _tracks.length);
+  }
+
+  Future<void> _seek(Duration value) async {
+    if (_selectedIndex < 0) return;
+    final wasPlaying = _playing;
+    if (wasPlaying) await _cancelRtmp();
+    await _player.seek(value);
+    _position = value;
+    if (wasPlaying) {
+      await _startRtmpAt(value);
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _removeTrack(int index) async {
+    if (index < 0 || index >= _tracks.length) return;
+    if (index == _selectedIndex) await _stopDj();
+    final track = _tracks.removeAt(index);
+    try { await File(track.path).delete(); } catch (_) {}
+    if (_selectedIndex > index) _selectedIndex--;
+    if (_tracks.isEmpty) _selectedIndex = -1;
+    await _savePlaylist();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _stopDj() async {
+    await _cancelRtmp();
+    await _player.stop();
+    if (_rtmpPublishUrl != null) {
+      try { await api.stopRoomMusicIngress(widget.token, widget.roomId); }
+      catch (e) { debugPrint('MINDO DJ slot release failed: $e'); }
+    }
+    _rtmpPublishUrl = null;
+    _djSlot = null;
+    _playing = false;
+    _position = Duration.zero;
+    _discController.stop();
+    if (mounted) setState(() {});
+  }
+
+  String _time(Duration d) {
+    final minutes = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final seconds = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
+
+  @override
+  void dispose() {
+    _playGeneration++;
+    _positionSubscription?.cancel();
+    _completeSubscription?.cancel();
+    _discController.dispose();
+    _cancelRtmp();
+    _player.dispose();
+    if (_rtmpPublishUrl != null) {
+      api.stopRoomMusicIngress(widget.token, widget.roomId).catchError((e) {
+        debugPrint('MINDO DJ cleanup failed: $e');
+        return <String, dynamic>{};
+      });
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final current = _selectedIndex >= 0 && _selectedIndex < _tracks.length
+        ? _tracks[_selectedIndex]
+        : null;
+    final maxMs = math.max(1, _duration.inMilliseconds);
+    final value = _position.inMilliseconds.clamp(0, maxMs).toDouble();
+    return Scaffold(
+      backgroundColor: const Color(0xFF100B1C),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF171025),
+        foregroundColor: _gold,
+        elevation: 0,
+        title: const Text('MINDO MUSIC', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.4)),
+        centerTitle: true,
+        actions: [
+          IconButton(
+            tooltip: 'Add MP3',
+            onPressed: _busy ? null : _addMp3,
+            icon: const Icon(Icons.add_circle_outline_rounded, color: _gold),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF39245E), Color(0xFF1A122B), Color(0xFF2B1A42)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(26),
+                border: Border.all(color: _gold.withOpacity(0.55), width: 1.2),
+                boxShadow: [BoxShadow(color: _gold.withOpacity(0.10), blurRadius: 24, spreadRadius: 1)],
+              ),
+              child: Column(
+                children: [
+                  Text(widget.roomName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: _gold, fontSize: 13, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 18),
+                  RotationTransition(
+                    turns: _discController,
+                    child: Container(
+                      width: 184, height: 184,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: const RadialGradient(colors: [Color(0xFF6B4B91), Color(0xFF241832), Color(0xFF09070E)], stops: [0.12, 0.45, 1]),
+                        border: Border.all(color: _gold, width: 2),
+                        boxShadow: [BoxShadow(color: _gold.withOpacity(0.25), blurRadius: 24)],
+                      ),
+                      child: Stack(alignment: Alignment.center, children: [
+                        for (int i = 0; i < 5; i++) Container(
+                          width: 150.0 - i * 18, height: 150.0 - i * 18,
+                          decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white.withOpacity(0.08))),
+                        ),
+                        Container(width: 54, height: 54, decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFFE8C46A)),
+                          child: const Icon(Icons.music_note_rounded, color: Color(0xFF211638), size: 30)),
+                      ]),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(current?.title ?? 'Select your MP3', maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 5),
+                  Text(_playing ? 'LIVE DJ SLOT ${_djSlot ?? ''}' : (_rtmpPublishUrl != null ? 'PAUSED • DJ SLOT ${_djSlot ?? ''} RESERVED' : 'DEVICE PLAYLIST'),
+                    style: TextStyle(color: _playing ? const Color(0xFF7FE0B0) : _gold.withOpacity(0.85), fontSize: 10, letterSpacing: 1.5, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 18),
+                  SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      activeTrackColor: _gold, inactiveTrackColor: Colors.white24,
+                      thumbColor: Colors.white, overlayColor: _gold.withOpacity(0.12),
+                    ),
+                    child: Slider(
+                      min: 0, max: maxMs.toDouble(), value: value,
+                      onChanged: _duration == Duration.zero ? null : (v) => _seek(Duration(milliseconds: v.round())),
+                    ),
+                  ),
+                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                    Text(_time(_position), style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                    Text(_time(_duration), style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                  ]),
+                  const SizedBox(height: 8),
+                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    IconButton(onPressed: () => setState(() => _shuffle = !_shuffle), icon: Icon(Icons.shuffle_rounded, color: _shuffle ? _gold : Colors.white54)),
+                    IconButton(onPressed: _busy ? null : _playPrevious, icon: const Icon(Icons.skip_previous_rounded, color: Colors.white, size: 34)),
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      onTap: _busy ? null : _togglePlay,
+                      child: Container(width: 66, height: 66,
+                        decoration: BoxDecoration(shape: BoxShape.circle, color: _gold, boxShadow: [BoxShadow(color: _gold.withOpacity(0.25), blurRadius: 18)]),
+                        child: _busy ? const Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF211638)))
+                          : Icon(_playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: const Color(0xFF211638), size: 40)),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton(onPressed: _busy ? null : _playNext, icon: const Icon(Icons.skip_next_rounded, color: Colors.white, size: 34)),
+                    IconButton(onPressed: () => setState(() => _repeat = !_repeat), icon: Icon(Icons.repeat_rounded, color: _repeat ? _gold : Colors.white54)),
+                  ]),
+                  Row(children: [
+                    const Icon(Icons.volume_down_rounded, color: Colors.white60, size: 18),
+                    Expanded(child: Slider(
+                      min: 0, max: 1, value: _volume,
+                      activeColor: _gold, inactiveColor: Colors.white24,
+                      onChanged: (v) async {
+                        setState(() => _volume = v);
+                        // Audio is monitored from the LiveKit room-return track;
+                        // the slider changes the broadcast encoder gain below.
+                        await _player.setVolume(0.0);
+                      },
+                      onChangeEnd: (v) async {
+                        if (_playing && _selectedIndex >= 0) {
+                          _position = await _player.getCurrentPosition() ?? _position;
+                          await _cancelRtmp();
+                          await _startRtmpAt(_position);
+                        }
+                      },
+                    )),
+                    const Icon(Icons.volume_up_rounded, color: Colors.white60, size: 18),
+                  ]),
+                  if (_rtmpPublishUrl != null)
+                    TextButton.icon(onPressed: _busy ? null : _stopDj,
+                      icon: const Icon(Icons.stop_circle_outlined, color: Color(0xFFFF8A8A)),
+                      label: const Text('STOP DJ & RELEASE SLOT', style: TextStyle(color: Color(0xFFFFA0A0), fontSize: 11, letterSpacing: 0.8))),
+                ],
+              ),
+            ),
+            const SizedBox(height: 22),
+            Row(children: [
+              const Expanded(child: Text('YOUR PLAYLIST', style: TextStyle(color: _gold, fontSize: 13, fontWeight: FontWeight.w800, letterSpacing: 1.2))),
+              Text('${_tracks.length} SONGS', style: const TextStyle(color: Colors.white54, fontSize: 10, fontWeight: FontWeight.w700)),
+            ]),
+            const SizedBox(height: 10),
+            if (_tracks.isEmpty)
+              Container(padding: const EdgeInsets.all(24), decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(18), border: Border.all(color: _gold.withOpacity(0.18))),
+                child: Column(children: [const Icon(Icons.library_music_rounded, color: _gold, size: 36), const SizedBox(height: 8), const Text('Your playlist is empty', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)), const SizedBox(height: 4), const Text('Add MP3 files. They stay on this device until you remove them or uninstall MINDO.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, fontSize: 12)), const SizedBox(height: 12), OutlinedButton.icon(onPressed: _addMp3, icon: const Icon(Icons.add), label: const Text('ADD MP3'), style: OutlinedButton.styleFrom(foregroundColor: _gold, side: const BorderSide(color: _gold))))
+            else
+              ...List.generate(_tracks.length, (index) {
+                final track = _tracks[index];
+                final selected = index == _selectedIndex;
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  decoration: BoxDecoration(color: selected ? const Color(0xFF382651) : _panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: selected ? _gold.withOpacity(0.65) : Colors.white.withOpacity(0.06))),
+                  child: ListTile(
+                    onTap: () => _playSelected(index),
+                    leading: Container(width: 40, height: 40, decoration: BoxDecoration(color: _gold.withOpacity(0.13), borderRadius: BorderRadius.circular(11)), child: Icon(selected && _playing ? Icons.equalizer_rounded : Icons.music_note_rounded, color: _gold)),
+                    title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white, fontWeight: selected ? FontWeight.w800 : FontWeight.w600, fontSize: 13)),
+                    subtitle: Text(selected && _playing ? 'NOW PLAYING • LIVE' : 'MP3 • SAVED ON DEVICE', style: const TextStyle(color: Colors.white54, fontSize: 10)),
+                    trailing: IconButton(onPressed: () => _removeTrack(index), icon: const Icon(Icons.delete_outline_rounded, color: Colors.white54)),
+                  ),
+                );
+              }),
+            const SizedBox(height: 12),
+            const Text('Up to 3 DJs can broadcast in one room. Your microphone and music are independent. Music pause stops only the DJ stream.', style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.45)),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 // ============================================================
 // CLOUDINARY PROFILE PHOTO UPLOAD
@@ -11169,16 +11719,17 @@ Container(
                   barrierColor: Colors.black.withOpacity(0.72),
                   builder: (sheetContext) {
                     final menuItems = <({IconData icon, String title, VoidCallback onTap})>[
-                      (icon: Icons.graphic_eq_rounded, title: 'Sound Effect', onTap: () {
-                        Navigator.pop(sheetContext);
-                        ScaffoldMessenger.of(this.context).showSnackBar(
-                          const SnackBar(content: Text('Sound Effect controls will be connected here.')),
-                        );
-                      }),
                       (icon: Icons.music_note_rounded, title: 'Music', onTap: () {
                         Navigator.pop(sheetContext);
-                        ScaffoldMessenger.of(this.context).showSnackBar(
-                          const SnackBar(content: Text('Music Player will be connected later.')),
+                        Navigator.push(
+                          this.context,
+                          MaterialPageRoute(
+                            builder: (_) => MindoMusicPlayerScreen(
+                              token: widget.token,
+                              roomId: widget.roomId,
+                              roomName: widget.roomName,
+                            ),
+                          ),
                         );
                       }),
                       (icon: Icons.image_rounded, title: 'Send Photo', onTap: () {
