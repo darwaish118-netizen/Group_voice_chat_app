@@ -1415,7 +1415,7 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
                     ),
                   ],
                 ),
-              ),
+              )
             else
               ...List.generate(_tracks.length, (index) {
                 final track = _tracks[index];
