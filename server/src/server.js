@@ -8,7 +8,7 @@ const { Pool } = require("pg");
 const { v4: uuidv4 } = require("uuid");
 const crypto = require("crypto");
 const { S3Client, PutObjectCommand, GetObjectCommand } = require("@aws-sdk/client-s3");
-const { AccessToken, RoomServiceClient } = require("livekit-server-sdk");
+const { AccessToken, RoomServiceClient, IngressClient, IngressInput } = require("livekit-server-sdk");
 const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 
 function containsRestrictedMindoName(value) {
@@ -189,6 +189,24 @@ await pool.query(`
     )
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS room_presence_room_idx ON room_presence(room_id, last_seen DESC)`);
+  // A room can host at most three independent DJ ingress sessions.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS room_dj_sessions (
+      id UUID PRIMARY KEY,
+      room_id UUID NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      slot_number SMALLINT NOT NULL CHECK (slot_number BETWEEN 1 AND 3),
+      ingress_id TEXT NOT NULL UNIQUE,
+      ingress_url TEXT NOT NULL,
+      stream_key TEXT NOT NULL,
+      track_title VARCHAR(180),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (room_id, slot_number),
+      UNIQUE (room_id, user_id)
+    )
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS room_dj_sessions_room_idx ON room_dj_sessions(room_id)`);
+
   // Global app presence is separate from room presence. Mobile clients heartbeat
   // while foregrounded; stale rows automatically age out after 90 seconds.
   await pool.query(`
@@ -1095,6 +1113,47 @@ app.post("/api/admin/wallet/freeze", authMiddleware, mainAdminMiddleware, async 
 });
 
 // -------------------------
+// Room DJ ingress lifecycle helpers
+// -------------------------
+function getLiveKitIngressClient() {
+  const liveKitUrl = process.env.LIVEKIT_URL;
+  const apiKey = process.env.LIVEKIT_API_KEY;
+  const apiSecret = process.env.LIVEKIT_API_SECRET;
+  if (!liveKitUrl || !apiKey || !apiSecret) {
+    throw new Error("LiveKit ingress is not configured");
+  }
+  const httpUrl = liveKitUrl.replace(/^wss:/, "https:").replace(/^ws:/, "http:");
+  return new IngressClient(httpUrl, apiKey, apiSecret);
+}
+
+async function cleanupRoomDjSession(roomId, userId) {
+  if (!pool) return;
+  const removed = await pool.query(
+    `DELETE FROM room_dj_sessions WHERE room_id = $1 AND user_id = $2 RETURNING ingress_id`,
+    [roomId, userId]
+  );
+  if (!removed.rows.length) return;
+  try {
+    const ingress = getLiveKitIngressClient();
+    await ingress.deleteIngress(removed.rows[0].ingress_id);
+  } catch (error) {
+    // If deleting the ingress object fails, remove its room participant as a
+    // fallback so a departed DJ cannot keep broadcasting into the room.
+    console.warn("DJ ingress cleanup warning:", error?.message || error);
+    try {
+      const liveKitUrl = process.env.LIVEKIT_URL;
+      const apiKey = process.env.LIVEKIT_API_KEY;
+      const apiSecret = process.env.LIVEKIT_API_SECRET;
+      const httpUrl = liveKitUrl.replace(/^wss:/, "https:").replace(/^ws:/, "http:");
+      const roomService = new RoomServiceClient(httpUrl, apiKey, apiSecret);
+      await roomService.removeParticipant(roomId, `mindo-dj-${userId}`);
+    } catch (fallbackError) {
+      console.warn("DJ participant fallback cleanup warning:", fallbackError?.message || fallbackError);
+    }
+  }
+}
+
+// -------------------------
 // Public Profile Actions: room presence, follow, and private chat
 // -------------------------
 
@@ -1104,6 +1163,10 @@ app.post("/api/rooms/:roomId/presence", authMiddleware, async (req, res) => {
   try {
     const room = await pool.query(`SELECT id, name FROM rooms WHERE id = $1`, [req.params.roomId]);
     if (!room.rows.length) return res.status(404).json({ message: "Room not found" });
+    const previousPresence = await pool.query(`SELECT room_id FROM room_presence WHERE user_id = $1`, [req.user.id]);
+    if (previousPresence.rows.length && previousPresence.rows[0].room_id !== req.params.roomId) {
+      await cleanupRoomDjSession(previousPresence.rows[0].room_id, req.user.id);
+    }
     await pool.query(`
       INSERT INTO room_presence(user_id, room_id, entered_at, last_seen)
       VALUES ($1, $2, NOW(), NOW())
@@ -1133,6 +1196,7 @@ app.delete("/api/rooms/:roomId/presence", authMiddleware, async (req, res) => {
   if (!pool) return res.status(503).json({ message: "Database is not configured" });
   try {
     await pool.query(`DELETE FROM room_presence WHERE user_id = $1 AND room_id = $2`, [req.user.id, req.params.roomId]);
+    await cleanupRoomDjSession(req.params.roomId, req.user.id);
     res.json({ message: "Room presence ended" });
   } catch (error) {
     console.error(error);
@@ -1813,6 +1877,116 @@ res.status(201).json({
   }
 });
 
+
+// -------------------------
+// Room DJ music ingress — three concurrent independent RTMP streams
+// -------------------------
+app.post("/api/rooms/:roomId/music/start", authMiddleware, async (req, res) => {
+  if (!pool) return res.status(503).json({ message: "Database is not configured" });
+  const roomId = req.params.roomId;
+  const userId = req.user.id;
+  const title = String(req.body?.trackTitle || "MINDO DJ").trim().slice(0, 180) || "MINDO DJ";
+  const client = await pool.connect();
+  let createdIngressId = null;
+  try {
+    await client.query("BEGIN");
+    const room = await client.query(`SELECT id, name FROM rooms WHERE id = $1 FOR UPDATE`, [roomId]);
+    if (!room.rows.length) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ message: "Room not found" });
+    }
+    const presence = await client.query(
+      `SELECT 1 FROM room_presence WHERE room_id = $1 AND user_id = $2 AND last_seen >= NOW() - INTERVAL '2 minutes'`,
+      [roomId, userId]
+    );
+    if (!presence.rows.length) {
+      await client.query("ROLLBACK");
+      return res.status(403).json({ message: "Enter the room before starting DJ mode" });
+    }
+    const seat = await client.query(
+      `SELECT seat_number FROM room_seats WHERE room_id = $1 AND user_id = $2`,
+      [roomId, userId]
+    );
+    if (!seat.rows.length) {
+      await client.query("ROLLBACK");
+      return res.status(403).json({ message: "Join a room seat before starting DJ mode" });
+    }
+
+    const existing = await client.query(
+      `SELECT slot_number, ingress_url, stream_key, ingress_id FROM room_dj_sessions WHERE room_id = $1 AND user_id = $2`,
+      [roomId, userId]
+    );
+    if (existing.rows.length) {
+      const row = existing.rows[0];
+      await client.query("UPDATE room_dj_sessions SET track_title = $3 WHERE room_id = $1 AND user_id = $2", [roomId, userId, title]);
+      await client.query("COMMIT");
+      return res.json({ slot: Number(row.slot_number), url: row.ingress_url, streamKey: row.stream_key, reused: true });
+    }
+
+    // Reclaim orphaned slots (user no longer has a fresh room presence or seat).
+    const stale = await client.query(
+      `DELETE FROM room_dj_sessions d
+       WHERE d.room_id = $1 AND (
+         NOT EXISTS (SELECT 1 FROM room_presence p WHERE p.room_id=d.room_id AND p.user_id=d.user_id AND p.last_seen >= NOW() - INTERVAL '2 minutes')
+         OR NOT EXISTS (SELECT 1 FROM room_seats s WHERE s.room_id=d.room_id AND s.user_id=d.user_id)
+       ) RETURNING ingress_id`, [roomId]
+    );
+    const occupied = await client.query(`SELECT slot_number FROM room_dj_sessions WHERE room_id = $1 ORDER BY slot_number`, [roomId]);
+    const used = new Set(occupied.rows.map(row => Number(row.slot_number)));
+    const slot = [1, 2, 3].find(number => !used.has(number));
+    if (!slot) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ message: "All 3 DJ slots are currently occupied" });
+    }
+
+    const ingressClient = getLiveKitIngressClient();
+    const info = await ingressClient.createIngress(IngressInput.RTMP_INPUT, {
+      name: `MINDO DJ ${slot} - ${title}`,
+      roomName: String(roomId),
+      participantIdentity: `mindo-dj-${userId}`,
+      participantName: `DJ ${slot}: ${title}`,
+      enableTranscoding: true,
+    });
+    createdIngressId = info.ingressId;
+    if (!info.url || !info.streamKey || !info.ingressId) {
+      throw new Error("LiveKit did not return complete RTMP ingress details");
+    }
+    await client.query(
+      `INSERT INTO room_dj_sessions(id, room_id, user_id, slot_number, ingress_id, ingress_url, stream_key, track_title)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [uuidv4(), roomId, userId, slot, info.ingressId, info.url, info.streamKey, title]
+    );
+    await client.query("COMMIT");
+
+    // Best-effort cleanup of stale ingress objects after releasing the room lock.
+    for (const staleRow of stale.rows) {
+      try { await ingressClient.deleteIngress(staleRow.ingress_id); }
+      catch (error) { console.warn("Stale DJ ingress cleanup warning:", error?.message || error); }
+    }
+    return res.status(201).json({ slot, url: info.url, streamKey: info.streamKey, reused: false });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    if (createdIngressId) {
+      try { await getLiveKitIngressClient().deleteIngress(createdIngressId); } catch (_) {}
+    }
+    if (error.code === "23505") return res.status(409).json({ message: "DJ slot changed. Please try again." });
+    console.error("Room DJ ingress start failed:", error);
+    return res.status(500).json({ message: "Could not start DJ broadcast" });
+  } finally {
+    client.release();
+  }
+});
+
+app.post("/api/rooms/:roomId/music/stop", authMiddleware, async (req, res) => {
+  if (!pool) return res.status(503).json({ message: "Database is not configured" });
+  try {
+    await cleanupRoomDjSession(req.params.roomId, req.user.id);
+    return res.json({ message: "DJ stream stopped and slot released" });
+  } catch (error) {
+    console.error("Room DJ ingress stop failed:", error);
+    return res.status(500).json({ message: "Could not stop DJ broadcast" });
+  }
+});
 
 // -------------------------
 // LiveKit room access token
@@ -3115,6 +3289,7 @@ app.post(
           [room.id, seatNumber, targetUserId]
         );
         await client.query("COMMIT");
+        await cleanupRoomDjSession(room.id, targetUserId);
         return res.json({ message: action === "kick_user" ? "User kicked from the mic" : "User removed from the seat" });
       }
       await client.query("ROLLBACK");
@@ -3414,6 +3589,7 @@ app.post(
           message: "You are not sitting on this seat",
         });
       }
+      await cleanupRoomDjSession(req.params.roomId, req.user.id);
 
       res.json({
         message: "Seat left successfully",
@@ -3452,6 +3628,7 @@ app.post(
           req.user.id,
         ]
       );
+      await cleanupRoomDjSession(req.params.roomId, req.user.id);
 
       res.json({
         message:
