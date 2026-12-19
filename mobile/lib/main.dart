@@ -157,10 +157,10 @@ Future<void> main() async {
   await LiveKitClient.initialize();
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
-      statusBarColor: Color(0xFF10051F),
+      statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.light,
       statusBarBrightness: Brightness.dark,
-      systemNavigationBarColor: Colors.black,
+      systemNavigationBarColor: Colors.transparent,
       systemNavigationBarIconBrightness: Brightness.light,
     ),
   );
@@ -279,10 +279,10 @@ class VoiceChatApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
         value: const SystemUiOverlayStyle(
-          statusBarColor: Color(0xFF10051F),
+          statusBarColor: Colors.transparent,
           statusBarIconBrightness: Brightness.light,
           statusBarBrightness: Brightness.dark,
-          systemNavigationBarColor: Colors.black,
+          systemNavigationBarColor: Colors.transparent,
           systemNavigationBarIconBrightness: Brightness.light,
         ),
         child: child ?? const SizedBox.shrink(),
@@ -10303,16 +10303,25 @@ Future<void> loadRoomMembers() async {
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) _minimizeRoom();
       },
-      child: Scaffold(
-      backgroundColor:
-          const Color(0xFF211A35),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // One continuous room-theme layer sits behind the complete room UI,
+          // including the header, trophy/members controls and bottom controls.
+          const Positioned.fill(
+            child: ColoredBox(color: Color(0xFF211A35)),
+          ),
+          Scaffold(
+      backgroundColor: Colors.transparent,
+      extendBody: true,
       appBar: AppBar(
         automaticallyImplyLeading: false,
         toolbarHeight: 76,
         titleSpacing: 0,
         centerTitle: false,
         elevation: 0,
-        backgroundColor: const Color(0xFF211A35),
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
         foregroundColor: Colors.white,
         title: SizedBox(
   width: 220,
@@ -11405,7 +11414,9 @@ Container(
             ),
         ],
       ),
-    ),
+          ),
+        ],
+      ),
     );
   }
 
