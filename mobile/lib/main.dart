@@ -1392,7 +1392,30 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
             const SizedBox(height: 10),
             if (_tracks.isEmpty)
               Container(padding: const EdgeInsets.all(24), decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(18), border: Border.all(color: _gold.withOpacity(0.18))),
-                child: Column(children: [const Icon(Icons.library_music_rounded, color: _gold, size: 36), const SizedBox(height: 8), const Text('Your playlist is empty', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)), const SizedBox(height: 4), const Text('Add MP3 files. They stay on this device until you remove them or uninstall MINDO.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, fontSize: 12)), const SizedBox(height: 12), OutlinedButton.icon(onPressed: _addMp3, icon: const Icon(Icons.add), label: const Text('ADD MP3'), style: OutlinedButton.styleFrom(foregroundColor: _gold, side: const BorderSide(color: _gold))))
+                child: Column(
+                  children: [
+                    const Icon(Icons.library_music_rounded, color: _gold, size: 36),
+                    const SizedBox(height: 8),
+                    const Text('Your playlist is empty', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Add MP3 files. They stay on this device until you remove them or uninstall MINDO.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.white60, fontSize: 12),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: _addMp3,
+                      icon: const Icon(Icons.add),
+                      label: const Text('ADD MP3'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _gold,
+                        side: const BorderSide(color: _gold),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             else
               ...List.generate(_tracks.length, (index) {
                 final track = _tracks[index];
