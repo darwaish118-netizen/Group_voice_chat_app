@@ -10599,7 +10599,7 @@ actions: [
               children: [
                 // Compact merged trophy + room coin total pill.
                 Transform.translate(
-                  offset: const Offset(0, -6), // 15% of the 40px control height.
+                  offset: const Offset(0, -12), // 30% total: 15% previous + 15% additional.
                   child: InkWell(
                   borderRadius: BorderRadius.circular(22),
                   onTap: () {
@@ -10670,7 +10670,7 @@ actions: [
 
                 // Members button aligned below the power button.
                 Transform.translate(
-                  offset: const Offset(0, -5.7), // 15% of the 38px control height.
+                  offset: const Offset(0, -11.4), // 30% total: 15% previous + 15% additional.
                   child: InkWell(
                   borderRadius: BorderRadius.circular(30),
                   onTap: () {
