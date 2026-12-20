@@ -958,6 +958,8 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
   int? _djSlot;
   int? _ffmpegSessionId;
   int _playGeneration = 0;
+  bool _minimized = false;
+  Offset _miniPosition = const Offset(0, 180);
 
   @override
   void initState() {
@@ -972,13 +974,10 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
     _player.onDurationChanged.listen((value) {
       if (mounted) setState(() => _duration = value);
     });
-    _completeSubscription = _player.onPlayerComplete.listen((_) {
-      if (_repeat && _selectedIndex >= 0) {
-        _playSelected(_selectedIndex, startAt: Duration.zero);
-      } else {
-        _playNext();
-      }
-    });
+    // The FFmpeg RTMP publisher is the authoritative playback clock for the
+    // room. Do not advance from the muted local monitor's completion event;
+    // that event can race the network publisher and cause duplicate/early
+    // track transitions.
     _loadPlaylist();
   }
 
@@ -1083,17 +1082,22 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
     await _ensureIngress();
     final track = _tracks[_selectedIndex];
     final seconds = (offset.inMilliseconds / 1000).toStringAsFixed(3);
-    final command = '-hide_banner -loglevel error -re -ss $seconds '
+    final command = '-hide_banner -loglevel error -fflags +genpts '
+        '-thread_queue_size 512 -re -ss $seconds '
         '-i ${_quote(track.path)} -vn -af volume=${_volume.toStringAsFixed(2)} '
-        '-c:a aac -b:a 96k -ar 44100 -ac 2 '
-        '-f flv ${_quote(_rtmpPublishUrl!)}';
+        '-c:a aac -b:a 128k -ar 48000 -ac 2 '
+        '-flush_packets 1 -max_delay 0 -f flv ${_quote(_rtmpPublishUrl!)}';
     final generation = ++_playGeneration;
     final session = await FFmpegKit.executeAsync(command, (completed) async {
       final code = await completed.getReturnCode();
       if (!mounted || generation != _playGeneration) return;
       if (ReturnCode.isSuccess(code) && _playing) {
-        // Local player completion owns next/repeat behavior.
         debugPrint('MINDO DJ RTMP source completed.');
+        if (_repeat && _selectedIndex >= 0) {
+          await _playSelected(_selectedIndex, startAt: Duration.zero);
+        } else {
+          await _playNext();
+        }
       } else if (ReturnCode.isCancel(code)) {
         debugPrint('MINDO DJ RTMP stream paused/stopped.');
       } else if (!_busy && _playing) {
@@ -1255,8 +1259,97 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
     super.dispose();
   }
 
+  void _minimizePlayer() {
+    final size = MediaQuery.sizeOf(context);
+    setState(() {
+      _minimized = true;
+      _miniPosition = Offset(
+        (size.width - 144).clamp(8.0, (size.width - 120).clamp(8.0, double.infinity)).toDouble(),
+        (MediaQuery.paddingOf(context).top + 110).clamp(8.0, (size.height - 150).clamp(8.0, double.infinity)).toDouble(),
+      );
+    });
+  }
+
+  void _restorePlayer() {
+    if (mounted) setState(() => _minimized = false);
+  }
+
+  Widget _buildMiniDisc() {
+    final media = MediaQuery.of(context);
+    const discSize = 120.0;
+    final maxLeft = (media.size.width - discSize).clamp(0.0, double.infinity).toDouble();
+    final maxTop = (media.size.height - discSize - media.padding.bottom).clamp(0.0, double.infinity).toDouble();
+    final safeMinTop = media.padding.top.clamp(0.0, maxTop).toDouble();
+    return Positioned(
+      left: _miniPosition.dx.clamp(0.0, maxLeft).toDouble(),
+      top: _miniPosition.dy.clamp(safeMinTop, maxTop).toDouble(),
+      width: discSize,
+      height: discSize,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _restorePlayer,
+        onPanUpdate: (details) {
+          setState(() {
+            _miniPosition = Offset(
+              (_miniPosition.dx + details.delta.dx).clamp(0.0, maxLeft).toDouble(),
+              (_miniPosition.dy + details.delta.dy).clamp(safeMinTop, maxTop).toDouble(),
+            );
+          });
+        },
+        child: RotationTransition(
+          turns: _discController,
+          child: Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const RadialGradient(
+                colors: [Color(0xFF6B4B91), Color(0xFF241832), Color(0xFF09070E)],
+                stops: [0.12, 0.45, 1],
+              ),
+              border: Border.all(color: _gold, width: 2),
+              boxShadow: [
+                BoxShadow(color: const Color(0xFFB34CFF).withOpacity(0.65), blurRadius: 22, spreadRadius: 2),
+                BoxShadow(color: _gold.withOpacity(0.25), blurRadius: 14),
+              ],
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                for (int i = 0; i < 5; i++)
+                  Container(
+                    width: 94.0 - i * 12,
+                    height: 94.0 - i * 12,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white.withOpacity(0.10)),
+                    ),
+                  ),
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFFE8C46A)),
+                  child: const Icon(Icons.music_note_rounded, color: Color(0xFF211638), size: 23),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_minimized) {
+      return Scaffold(
+        backgroundColor: Colors.transparent,
+        body: Stack(
+          children: [
+            Positioned.fill(child: IgnorePointer(child: Container(color: Colors.transparent))),
+            _buildMiniDisc(),
+          ],
+        ),
+      );
+    }
     final current = _selectedIndex >= 0 && _selectedIndex < _tracks.length
         ? _tracks[_selectedIndex]
         : null;
@@ -1271,6 +1364,11 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
         title: const Text('MINDO MUSIC', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.4)),
         centerTitle: true,
         actions: [
+          IconButton(
+            tooltip: 'Minimize music player',
+            onPressed: _minimizePlayer,
+            icon: const Icon(Icons.remove_circle_outline_rounded, color: _gold),
+          ),
           IconButton(
             tooltip: 'Add MP3',
             onPressed: _busy ? null : _addMp3,
@@ -11577,10 +11675,12 @@ child: Column(
             ),
           ),
 
-Container(
-  transform: Matrix4.translationValues(0, -20, 0),
-  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
-  child: LayoutBuilder(
+SafeArea(
+  top: false,
+  minimum: const EdgeInsets.only(bottom: 4),
+  child: Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    child: LayoutBuilder(
     builder: (context, constraints) {
       final width = constraints.maxWidth;
       final height = width * 724 / 2172;
@@ -11746,12 +11846,16 @@ Container(
                         Navigator.pop(sheetContext);
                         Navigator.push(
                           this.context,
-                          MaterialPageRoute(
-                            builder: (_) => MindoMusicPlayerScreen(
+                          PageRouteBuilder<void>(
+                            opaque: false,
+                            barrierColor: Colors.transparent,
+                            pageBuilder: (_, __, ___) => MindoMusicPlayerScreen(
                               token: widget.token,
                               roomId: widget.roomId,
                               roomName: widget.roomName,
                             ),
+                            transitionsBuilder: (_, animation, __, child) =>
+                                FadeTransition(opacity: animation, child: child),
                           ),
                         );
                       }),
@@ -11941,6 +12045,7 @@ Container(
         ),
       );
     },
+    ),
   ),
 ),
 ],
