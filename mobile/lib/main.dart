@@ -938,7 +938,7 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
     with SingleTickerProviderStateMixin {
   static const _playlistKey = 'mindo_local_mp3_playlist_v1';
   static const _gold = Color(0xFFE8C46A);
-  static const _panel = Color(0xFF211638);
+  static const _panel = Color(0xFF2B1B46);
 
   final AudioPlayer _player = AudioPlayer();
   final List<_MindoLocalTrack> _tracks = [];
@@ -1264,8 +1264,8 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
     setState(() {
       _minimized = true;
       _miniPosition = Offset(
-        (size.width - 144).clamp(8.0, (size.width - 120).clamp(8.0, double.infinity)).toDouble(),
-        (MediaQuery.paddingOf(context).top + 110).clamp(8.0, (size.height - 150).clamp(8.0, double.infinity)).toDouble(),
+        (size.width - 104).clamp(8.0, (size.width - 88).clamp(8.0, double.infinity)).toDouble(),
+        (MediaQuery.paddingOf(context).top + 110).clamp(8.0, (size.height - 118).clamp(8.0, double.infinity)).toDouble(),
       );
     });
   }
@@ -1276,7 +1276,7 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
 
   Widget _buildMiniDisc() {
     final media = MediaQuery.of(context);
-    const discSize = 120.0;
+    const discSize = 88.0;
     final maxLeft = (media.size.width - discSize).clamp(0.0, double.infinity).toDouble();
     final maxTop = (media.size.height - discSize - media.padding.bottom).clamp(0.0, double.infinity).toDouble();
     final safeMinTop = media.padding.top.clamp(0.0, maxTop).toDouble();
@@ -1316,18 +1316,18 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
               children: [
                 for (int i = 0; i < 5; i++)
                   Container(
-                    width: 94.0 - i * 12,
-                    height: 94.0 - i * 12,
+                    width: 68.0 - i * 8,
+                    height: 68.0 - i * 8,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       border: Border.all(color: Colors.white.withOpacity(0.10)),
                     ),
                   ),
                 Container(
-                  width: 38,
-                  height: 38,
+                  width: 29,
+                  height: 29,
                   decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFFE8C46A)),
-                  child: const Icon(Icons.music_note_rounded, color: Color(0xFF211638), size: 23),
+                  child: const Icon(Icons.music_note_rounded, color: Color(0xFF211638), size: 18),
                 ),
               ],
             ),
@@ -1384,7 +1384,7 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [Color(0xFF39245E), Color(0xFF1A122B), Color(0xFF2B1A42)],
+                  colors: [Color(0xFF48266F), Color(0xFF241438), Color(0xFF392052)],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
@@ -1403,7 +1403,7 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
                       width: 184, height: 184,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        gradient: const RadialGradient(colors: [Color(0xFF6B4B91), Color(0xFF241832), Color(0xFF09070E)], stops: [0.12, 0.45, 1]),
+                        gradient: const RadialGradient(colors: [Color(0xFF7955A5), Color(0xFF34204F), Color(0xFF09070E)], stops: [0.12, 0.45, 1]),
                         border: Border.all(color: _gold, width: 2),
                         boxShadow: [BoxShadow(color: _gold.withOpacity(0.25), blurRadius: 24)],
                       ),
@@ -7151,7 +7151,7 @@ class _MindoWealthLevelScreenState extends State<MindoWealthLevelScreen> {
           decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), gradient: LinearGradient(colors: [color, color.withOpacity(.65)]), border: Border.all(color: Colors.white54, width: .7)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             if (iconUrl != null && iconUrl.isNotEmpty) ClipOval(child: Image.network(iconUrl, width: 24, height: 24, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.workspace_premium, color: Colors.white, size: 23)))
-            else const Icon(Icons.workspace_premium, color: Colors.white, size: 23),
+            else const Icon(Icons.workspace_premium, color: Colors.white, size: 18),
             const SizedBox(width: 7), Text('$firstLevel', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
           ]),
         ))),
