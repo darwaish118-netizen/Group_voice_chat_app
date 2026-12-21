@@ -1304,8 +1304,39 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
             );
           });
         },
-        child: RotationTransition(
-          turns: _discController,
+        child: AnimatedBuilder(
+          animation: _discController,
+          builder: (context, discChild) {
+            final pulse = 0.94 + (_discController.value * 0.06);
+            return Stack(
+              alignment: Alignment.center,
+              children: [
+                if (_playing)
+                  for (int ring = 0; ring < 3; ring++)
+                    Container(
+                      width: (discSize - 4 + ring * 8) * pulse,
+                      height: (discSize - 4 + ring * 8) * pulse,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: const Color(0xFFFFC94A).withOpacity(0.38 - ring * 0.09),
+                          width: 1.4,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFFFFC94A).withOpacity(0.12),
+                            blurRadius: 7 + ring * 3,
+                          ),
+                        ],
+                      ),
+                    ),
+                RotationTransition(
+                  turns: _discController,
+                  child: discChild,
+                ),
+              ],
+            );
+          },
           child: Container(
             decoration: BoxDecoration(
               shape: BoxShape.circle,
@@ -1339,6 +1370,7 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
                 ),
               ],
             ),
+          ),
           ),
         ),
             ),
@@ -1575,6 +1607,24 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
       ),
     );
   }
+}
+
+// Transparent music route with a non-hit-testing barrier, so room controls
+// remain interactive while the minimized CD is visible.
+class _MindoNonBlockingMusicRoute<T> extends PageRouteBuilder<T> {
+  _MindoNonBlockingMusicRoute({required WidgetBuilder builder})
+      : super(
+          opaque: false,
+          barrierDismissible: false,
+          barrierColor: null,
+          pageBuilder: (context, animation, secondaryAnimation) => builder(context),
+          transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+              FadeTransition(opacity: animation, child: child),
+        );
+
+  @override
+  Widget buildModalBarrier() =>
+      const IgnorePointer(ignoring: true, child: SizedBox.expand());
 }
 
 // ============================================================
@@ -11884,16 +11934,12 @@ SafeArea(
                         Navigator.pop(sheetContext);
                         Navigator.push(
                           this.context,
-                          PageRouteBuilder<void>(
-                            opaque: false,
-                            barrierColor: null,
-                            pageBuilder: (_, __, ___) => MindoMusicPlayerScreen(
+                          _MindoNonBlockingMusicRoute<void>(
+                            builder: (_) => MindoMusicPlayerScreen(
                               token: widget.token,
                               roomId: widget.roomId,
                               roomName: widget.roomName,
                             ),
-                            transitionsBuilder: (_, animation, __, child) =>
-                                FadeTransition(opacity: animation, child: child),
                           ),
                         );
                       }),
