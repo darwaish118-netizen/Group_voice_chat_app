@@ -12471,7 +12471,7 @@ SafeArea(
               // reserve the lower room-control zone (including the floating game
               // and gift buttons). When the keyboard opens, Scaffold resizes the
               // room body and the chat composer sits immediately above it.
-              top: height * 0.43,
+              top: MediaQuery.of(context).size.height * 0.43,
               bottom: MediaQuery.of(context).viewInsets.bottom > 0 ? 0 : 158,
               child: RoomChatSheet(
                 key: const ValueKey('mindo-inline-room-chat'),
