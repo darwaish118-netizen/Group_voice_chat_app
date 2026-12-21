@@ -9818,6 +9818,10 @@ class _VoiceRoomScreenState
   Room? _liveKitRoom;
   EventsListener<RoomEvent>? _liveKitEvents;
   final Set<String> _activeSpeakerIds = <String>{};
+  // LiveKit Ingress publishes each DJ stream as a separate participant whose
+  // identity is `mindo-dj-<userId>`. Keep these separate from mic speakers so
+  // a user's DJ waves still animate even when their microphone is muted.
+  final Set<String> _activeDjMusicUserIds = <String>{};
   late final AnimationController _voiceWaveController;
   bool _liveKitConnecting = false;
   bool _isMinimizingRoom = false;
@@ -9915,20 +9919,37 @@ class _VoiceRoomScreenState
     _liveKitEvents = listener;
     listener
       ..on<ActiveSpeakersChangedEvent>((event) {
-        final ids = event.speakers
-            .map((participant) => participant.identity)
-            .where((identity) => identity.isNotEmpty)
-            .toSet();
+        final ids = <String>{};
+        final djUserIds = <String>{};
+        for (final participant in event.speakers) {
+          final identity = participant.identity.trim();
+          if (identity.isEmpty) continue;
+          const djPrefix = 'mindo-dj-';
+          if (identity.startsWith(djPrefix)) {
+            final userId = identity.substring(djPrefix.length).trim();
+            if (userId.isNotEmpty) djUserIds.add(userId);
+          } else {
+            ids.add(identity);
+          }
+        }
         if (!microphoneOn) {
           final localIdentity = room.localParticipant?.identity;
           if (localIdentity != null) ids.remove(localIdentity);
         }
-        if (!mounted || _activeSpeakerIds.length == ids.length &&
-            _activeSpeakerIds.containsAll(ids)) return;
+        if (!mounted ||
+            (_activeSpeakerIds.length == ids.length &&
+                _activeSpeakerIds.containsAll(ids) &&
+                _activeDjMusicUserIds.length == djUserIds.length &&
+                _activeDjMusicUserIds.containsAll(djUserIds))) {
+          return;
+        }
         setState(() {
           _activeSpeakerIds
             ..clear()
             ..addAll(ids);
+          _activeDjMusicUserIds
+            ..clear()
+            ..addAll(djUserIds);
         });
       })
       ..on<TrackSubscribedEvent>((event) async {
@@ -9948,9 +9969,15 @@ class _VoiceRoomScreenState
 
   bool _memberIsSpeaking(Map<String, dynamic> member) {
     final id = member['id']?.toString() ?? '';
-    if (id.isEmpty || !_activeSpeakerIds.contains(id)) return false;
-    if (id == currentUserId) return microphoneOn;
-    return true;
+    if (id.isEmpty) return false;
+
+    // A DJ's music is a separate LiveKit Ingress participant, not the user's
+    // microphone participant. Show the same seat waves for either source.
+    final djMusicActive = _activeDjMusicUserIds.contains(id);
+    if (id == currentUserId) {
+      return microphoneOn || djMusicActive;
+    }
+    return _activeSpeakerIds.contains(id) || djMusicActive;
   }
 
   Future<void> _applyLocalSpeakerMute(Room room) async {
@@ -10151,6 +10178,7 @@ class _VoiceRoomScreenState
     _liveKitEvents?.dispose();
     _liveKitEvents = null;
     _activeSpeakerIds.clear();
+    _activeDjMusicUserIds.clear();
     microphoneOn = false;
     if (room != null) {
       try {
