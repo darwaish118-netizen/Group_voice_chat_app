@@ -11358,6 +11358,7 @@ Future<void> loadRoomMembers() async {
             child: ColoredBox(color: Color(0xFF211A35)),
           ),
           Scaffold(
+      resizeToAvoidBottomInset: true,
       backgroundColor: Colors.transparent,
       extendBody: true,
       appBar: AppBar(
@@ -12466,9 +12467,12 @@ SafeArea(
             Positioned(
               left: 0,
               right: 0,
-              // Keep the message composer above the room's fixed bottom controls.
-              bottom: 88,
-              height: MediaQuery.of(context).size.height * 0.43,
+              // Start directly below the seat area. When the keyboard is closed,
+              // reserve the lower room-control zone (including the floating game
+              // and gift buttons). When the keyboard opens, Scaffold resizes the
+              // room body and the chat composer sits immediately above it.
+              top: height * 0.43,
+              bottom: MediaQuery.of(context).viewInsets.bottom > 0 ? 0 : 158,
               child: RoomChatSheet(
                 key: const ValueKey('mindo-inline-room-chat'),
                 token: widget.token,
