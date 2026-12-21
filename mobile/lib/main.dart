@@ -1277,9 +1277,14 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
   Widget _buildMiniDisc() {
     final media = MediaQuery.of(context);
     const discSize = 70.0;
-    final maxLeft = (media.size.width - discSize).clamp(0.0, double.infinity).toDouble();
-    final maxTop = (media.size.height - discSize - media.padding.bottom).clamp(0.0, double.infinity).toDouble();
+    final maxLeft =
+        (media.size.width - discSize - 18).clamp(0.0, double.infinity).toDouble();
+    final maxTop =
+        (media.size.height - discSize - media.padding.bottom - 18)
+            .clamp(0.0, double.infinity)
+            .toDouble();
     final safeMinTop = media.padding.top.clamp(0.0, maxTop).toDouble();
+
     return Positioned(
       left: _miniPosition.dx.clamp(0.0, maxLeft).toDouble(),
       top: _miniPosition.dy.clamp(safeMinTop, maxTop).toDouble(),
@@ -1294,85 +1299,107 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
             width: discSize,
             height: discSize,
             child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _restorePlayer,
-        onPanUpdate: (details) {
-          setState(() {
-            _miniPosition = Offset(
-              (_miniPosition.dx + details.delta.dx).clamp(0.0, maxLeft).toDouble(),
-              (_miniPosition.dy + details.delta.dy).clamp(safeMinTop, maxTop).toDouble(),
-            );
-          });
-        },
-        child: AnimatedBuilder(
-          animation: _discController,
-          builder: (context, discChild) {
-            final pulse = 0.94 + (_discController.value * 0.06);
-            return Stack(
-              alignment: Alignment.center,
-              children: [
-                if (_playing)
-                  for (int ring = 0; ring < 3; ring++)
-                    Container(
-                      width: (discSize - 4 + ring * 8) * pulse,
-                      height: (discSize - 4 + ring * 8) * pulse,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: const Color(0xFFFFC94A).withOpacity(0.38 - ring * 0.09),
-                          width: 1.4,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFFFFC94A).withOpacity(0.12),
-                            blurRadius: 7 + ring * 3,
+              behavior: HitTestBehavior.opaque,
+              onTap: _restorePlayer,
+              onPanUpdate: (details) {
+                setState(() {
+                  _miniPosition = Offset(
+                    (_miniPosition.dx + details.delta.dx)
+                        .clamp(0.0, maxLeft)
+                        .toDouble(),
+                    (_miniPosition.dy + details.delta.dy)
+                        .clamp(safeMinTop, maxTop)
+                        .toDouble(),
+                  );
+                });
+              },
+              child: AnimatedBuilder(
+                animation: _discController,
+                builder: (context, discChild) {
+                  final pulse = 0.94 + (_discController.value * 0.06);
+                  return Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      if (_playing)
+                        for (int ring = 0; ring < 3; ring++)
+                          Container(
+                            width: (discSize - 4 + ring * 8) * pulse,
+                            height: (discSize - 4 + ring * 8) * pulse,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: const Color(0xFFFFC94A)
+                                    .withOpacity(0.38 - ring * 0.09),
+                                width: 1.4,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(0xFFFFC94A)
+                                      .withOpacity(0.12),
+                                  blurRadius: 7 + ring * 3,
+                                ),
+                              ],
+                            ),
                           ),
-                        ],
+                      RotationTransition(
+                        turns: _discController,
+                        child: discChild,
                       ),
+                    ],
+                  );
+                },
+                child: Container(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: const RadialGradient(
+                      colors: [
+                        Color(0xFF6B4B91),
+                        Color(0xFF241832),
+                        Color(0xFF09070E),
+                      ],
+                      stops: [0.12, 0.45, 1],
                     ),
-                RotationTransition(
-                  turns: _discController,
-                  child: discChild,
-                ),
-              ],
-            );
-          },
-          child: Container(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: const RadialGradient(
-                colors: [Color(0xFF6B4B91), Color(0xFF241832), Color(0xFF09070E)],
-                stops: [0.12, 0.45, 1],
-              ),
-              border: Border.all(color: _gold, width: 2),
-              boxShadow: [
-                BoxShadow(color: const Color(0xFFB34CFF).withOpacity(0.65), blurRadius: 22, spreadRadius: 2),
-                BoxShadow(color: _gold.withOpacity(0.25), blurRadius: 14),
-              ],
-            ),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                for (int i = 0; i < 5; i++)
-                  Container(
-                    width: 54.0 - i * 7,
-                    height: 54.0 - i * 7,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white.withOpacity(0.10)),
-                    ),
+                    border: Border.all(color: _gold, width: 2),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFFB34CFF).withOpacity(0.65),
+                        blurRadius: 22,
+                        spreadRadius: 2,
+                      ),
+                      BoxShadow(color: _gold.withOpacity(0.25), blurRadius: 14),
+                    ],
                   ),
-                Container(
-                  width: 23,
-                  height: 23,
-                  decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFFE8C46A)),
-                  child: const Icon(Icons.music_note_rounded, color: Color(0xFF211638), size: 15),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      for (int i = 0; i < 5; i++)
+                        Container(
+                          width: 54.0 - i * 7,
+                          height: 54.0 - i * 7,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: Colors.white.withOpacity(0.10),
+                            ),
+                          ),
+                        ),
+                      Container(
+                        width: 23,
+                        height: 23,
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Color(0xFFE8C46A),
+                        ),
+                        child: const Icon(
+                          Icons.music_note_rounded,
+                          color: Color(0xFF211638),
+                          size: 15,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ],
-            ),
-          ),
-          ),
-        ),
+              ),
             ),
           ),
           Positioned(
