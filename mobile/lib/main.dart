@@ -8413,6 +8413,7 @@ class PrivateChatScreen extends StatefulWidget {
 
 class _PrivateChatScreenState extends State<PrivateChatScreen> {
   final TextEditingController _controller = TextEditingController();
+  final FocusNode _inputFocus = FocusNode();
   final ScrollController _scroll = ScrollController();
   List<Map<String, dynamic>> _messages = [];
   bool _loading = true;
@@ -9801,13 +9802,15 @@ class _RoomGiftAnimationState extends State<RoomGiftAnimation> {
 class RoomChatSheet extends StatefulWidget {
   final String token;
   final String roomId;
-  const RoomChatSheet({super.key, required this.token, required this.roomId});
+  final VoidCallback onClose;
+  const RoomChatSheet({super.key, required this.token, required this.roomId, required this.onClose});
   @override
   State<RoomChatSheet> createState() => _RoomChatSheetState();
 }
 
 class _RoomChatSheetState extends State<RoomChatSheet> {
   final TextEditingController _controller = TextEditingController();
+  final FocusNode _inputFocus = FocusNode();
   final ScrollController _scroll = ScrollController();
   final List<Map<String, dynamic>> _messages = [];
   Timer? _poll;
@@ -9819,6 +9822,12 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
   void initState() {
     super.initState();
     _load(initial: true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _inputFocus.requestFocus();
+        SystemChannels.textInput.invokeMethod('TextInput.show');
+      }
+    });
     _poll = Timer.periodic(const Duration(seconds: 2), (_) => _load());
   }
 
@@ -9826,6 +9835,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
   void dispose() {
     _poll?.cancel();
     _controller.dispose();
+    _inputFocus.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -9943,24 +9953,25 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
+    return Material(
+      color: Colors.transparent,
       child: Container(
-        height: MediaQuery.of(context).size.height * .48,
-        decoration: const BoxDecoration(color: Colors.transparent,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+        decoration: const BoxDecoration(
+          color: Color(0xDD171225),
+          border: Border(top: BorderSide(color: Color(0xFFFFD15B), width: 1.2)),
+        ),
         child: Column(children: [
-          Container(width: 42, height: 4, margin: const EdgeInsets.only(top: 8, bottom: 7),
-            decoration: BoxDecoration(color: const Color(0xFFFFD15B).withOpacity(.8),
-              borderRadius: BorderRadius.circular(4))),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 5),
+            padding: const EdgeInsets.fromLTRB(14, 5, 8, 2),
             child: Row(children: [
-              const Text('ROOM CHAT', style: TextStyle(color: Color(0xFFFFD15B),
-                fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+              const Text('All   Message   Gift   Other',
+                style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700)),
               const Spacer(),
-              IconButton(onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close_rounded, color: Color(0xFFFFD15B))),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: widget.onClose,
+                icon: const Icon(Icons.close_rounded, color: Color(0xFFFFD15B), size: 21),
+              ),
             ]),
           ),
           Expanded(
@@ -9973,7 +9984,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
                     itemCount: _messages.length, itemBuilder: (_, i) => _row(_messages[i])),
           ),
           Padding(
-            padding: EdgeInsets.fromLTRB(12, 7, 12, 10 + MediaQuery.of(context).viewInsets.bottom),
+            padding: const EdgeInsets.fromLTRB(12, 7, 12, 8),
             child: Container(
               decoration: BoxDecoration(color: Colors.transparent,
                 borderRadius: BorderRadius.circular(28),
@@ -9981,7 +9992,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
               child: Row(children: [
                 const SizedBox(width: 13),
                 Expanded(child: TextField(
-                  controller: _controller, minLines: 1, maxLines: 3,
+                  controller: _controller, focusNode: _inputFocus, autofocus: true, minLines: 1, maxLines: 3,
                   textInputAction: TextInputAction.send, onSubmitted: (_) => _send(),
                   style: const TextStyle(color: Colors.white, fontSize: 14),
                   decoration: const InputDecoration(hintText: 'Type a message...',
@@ -10027,6 +10038,7 @@ class VoiceRoomScreen
 
 class _VoiceRoomScreenState
     extends State<VoiceRoomScreen> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  bool _roomChatOpen = false;
   bool _isRoomFollowed = false;
   bool _roomFollowLoading = false;
   bool microphoneOn = false;
@@ -10589,13 +10601,14 @@ bool get _currentUserSeatIsMuted {
 }
 
   void _openRoomChat() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withOpacity(0.18),
-      builder: (_) => RoomChatSheet(token: widget.token, roomId: widget.roomId),
-    );
+    if (_roomChatOpen) return;
+    setState(() => _roomChatOpen = true);
+  }
+
+  void _closeRoomChat() {
+    if (!mounted || !_roomChatOpen) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _roomChatOpen = false);
   }
 
 void _roomMessage(String message) {
@@ -12453,6 +12466,22 @@ SafeArea(
                         ),
                       ])),
                     ]),
+                  ),
+                ),
+              ),
+            ),
+          if (_roomChatOpen)
+            Positioned.fill(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: FractionallySizedBox(
+                  widthFactor: 1,
+                  heightFactor: 0.56,
+                  child: RoomChatSheet(
+                    key: const ValueKey('mindo-inline-room-chat'),
+                    token: widget.token,
+                    roomId: widget.roomId,
+                    onClose: _closeRoomChat,
                   ),
                 ),
               ),
