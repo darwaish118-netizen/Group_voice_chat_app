@@ -731,6 +731,19 @@ Future<Map<String, dynamic>> createRoom(
     return _handleResponse(response);
   }
 
+  Future<Map<String, dynamic>> getRoomChatMessages(String token, String roomId) async {
+    final response = await http.get(Uri.parse('$apiBaseUrl/api/rooms/$roomId/chat/messages'),
+        headers: {'Authorization': 'Bearer $token'});
+    return _handleResponse(response);
+  }
+
+  Future<Map<String, dynamic>> sendRoomChatMessage(String token, String roomId, String body) async {
+    final response = await http.post(Uri.parse('$apiBaseUrl/api/rooms/$roomId/chat/messages'),
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
+        body: jsonEncode({'body': body}));
+    return _handleResponse(response);
+  }
+
     
   // ROOM GIFTS: catalogue and secure server-side sending.
   Future<List<dynamic>> getGiftCatalog(String token) async {
@@ -9784,6 +9797,210 @@ class _RoomGiftAnimationState extends State<RoomGiftAnimation> {
   }
 }
 
+
+class RoomChatSheet extends StatefulWidget {
+  final String token;
+  final String roomId;
+  const RoomChatSheet({super.key, required this.token, required this.roomId});
+  @override
+  State<RoomChatSheet> createState() => _RoomChatSheetState();
+}
+
+class _RoomChatSheetState extends State<RoomChatSheet> {
+  final TextEditingController _controller = TextEditingController();
+  final ScrollController _scroll = ScrollController();
+  final List<Map<String, dynamic>> _messages = [];
+  Timer? _poll;
+  bool _loading = true;
+  bool _sending = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load(initial: true);
+    _poll = Timer.periodic(const Duration(seconds: 2), (_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    _controller.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load({bool initial = false}) async {
+    if (!mounted) return;
+    try {
+      final result = await api.getRoomChatMessages(widget.token, widget.roomId);
+      final rows = (result['messages'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e)).toList();
+      if (!mounted) return;
+      final changed = rows.length != _messages.length ||
+          (rows.isNotEmpty && _messages.isNotEmpty &&
+           rows.last['id']?.toString() != _messages.last['id']?.toString());
+      setState(() {
+        _messages..clear()..addAll(rows);
+        _loading = false;
+        _error = null;
+      });
+      if (changed || initial) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_scroll.hasClients) {
+            _scroll.jumpTo(_scroll.position.maxScrollExtent);
+          }
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() {
+        _loading = false;
+        _error = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  Future<void> _send() async {
+    final body = _controller.text.trim();
+    if (body.isEmpty || _sending) return;
+    setState(() => _sending = true);
+    try {
+      await api.sendRoomChatMessage(widget.token, widget.roomId, body);
+      _controller.clear();
+      await _load();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: const Color(0xFF8F173C),
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Widget _level(String label, String? iconUrl, Color color) {
+    final valid = iconUrl != null && iconUrl.startsWith('http');
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withOpacity(.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withOpacity(.75), width: .8),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (valid)
+          Image.network(iconUrl!, width: 14, height: 14, fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) => Icon(Icons.shield_rounded, size: 13, color: color))
+        else
+          Icon(Icons.shield_rounded, size: 13, color: color),
+        const SizedBox(width: 3),
+        Text(label, style: TextStyle(color: color, fontSize: 9, fontWeight: FontWeight.w900)),
+      ]),
+    );
+  }
+
+  Widget _row(Map<String, dynamic> m) {
+    final avatar = (m['sender_avatar'] ?? '').toString();
+    final name = (m['sender_name'] ?? 'MINDO User').toString();
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(
+          width: 42, height: 42,
+          decoration: BoxDecoration(shape: BoxShape.circle,
+            border: Border.all(color: const Color(0xFFFFD15B), width: 1.6)),
+          child: ClipOval(
+            child: avatar.isNotEmpty
+              ? Image.network(avatar, fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const Icon(Icons.person, color: Color(0xFFFFD15B)))
+              : const Icon(Icons.person, color: Color(0xFFFFD15B)),
+          ),
+        ),
+        const SizedBox(width: 9),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 5, runSpacing: 3, children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 135),
+              child: AnimatedRainbowText(text: name, fontSize: 13,
+                fontWeight: FontWeight.w900, boxHeight: 18),
+            ),
+            _level('W ${m['wealth_level'] ?? 1}', m['wealth_level_icon_url']?.toString(),
+              const Color(0xFFC18BFF)),
+            _level('C ${m['charm_level'] ?? 1}', m['charm_level_icon_url']?.toString(),
+              const Color(0xFFFF70B7)),
+          ]),
+          const SizedBox(height: 3),
+          Text((m['body'] ?? '').toString(),
+            style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.25,
+              shadows: [Shadow(color: Colors.black54, blurRadius: 3)])),
+        ])),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Container(
+        height: MediaQuery.of(context).size.height * .48,
+        decoration: const BoxDecoration(color: Colors.transparent,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+        child: Column(children: [
+          Container(width: 42, height: 4, margin: const EdgeInsets.only(top: 8, bottom: 7),
+            decoration: BoxDecoration(color: const Color(0xFFFFD15B).withOpacity(.8),
+              borderRadius: BorderRadius.circular(4))),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 5),
+            child: Row(children: [
+              const Text('ROOM CHAT', style: TextStyle(color: Color(0xFFFFD15B),
+                fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+              const Spacer(),
+              IconButton(onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close_rounded, color: Color(0xFFFFD15B))),
+            ]),
+          ),
+          Expanded(
+            child: _loading
+              ? const Center(child: CircularProgressIndicator(color: Color(0xFFFFD15B)))
+              : _messages.isEmpty
+                ? Center(child: Text(_error ?? 'No messages yet. Say hello!',
+                    style: const TextStyle(color: Colors.white70), textAlign: TextAlign.center))
+                : ListView.builder(controller: _scroll, padding: const EdgeInsets.only(bottom: 8),
+                    itemCount: _messages.length, itemBuilder: (_, i) => _row(_messages[i])),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(12, 7, 12, 10 + MediaQuery.of(context).viewInsets.bottom),
+            child: Container(
+              decoration: BoxDecoration(color: Colors.transparent,
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: const Color(0xFFFFD15B), width: 1.5)),
+              child: Row(children: [
+                const SizedBox(width: 13),
+                Expanded(child: TextField(
+                  controller: _controller, minLines: 1, maxLines: 3,
+                  textInputAction: TextInputAction.send, onSubmitted: (_) => _send(),
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  decoration: const InputDecoration(hintText: 'Type a message...',
+                    hintStyle: TextStyle(color: Colors.white60), border: InputBorder.none),
+                )),
+                IconButton(onPressed: _sending ? null : _send,
+                  icon: _sending
+                    ? const SizedBox(width: 18, height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFFFD15B)))
+                    : const Icon(Icons.send_rounded, color: Color(0xFFFFD15B))),
+              ]),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
 class VoiceRoomScreen
     extends StatefulWidget {
   final String roomId;
@@ -10370,6 +10587,16 @@ bool get _currentUserSeatIsMuted {
   final seatNumber = _currentUserSeatNumber;
   return seatNumber != null && mutedSeatNumbers.contains(seatNumber);
 }
+
+  void _openRoomChat() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withOpacity(0.18),
+      builder: (_) => RoomChatSheet(token: widget.token, roomId: widget.roomId),
+    );
+  }
 
 void _roomMessage(String message) {
   if (!mounted) return;
@@ -11958,7 +12185,7 @@ SafeArea(
                   ),
                 ),
               ),
-            hitTarget(x: 195 / 2172, y: 545 / 724, size: smallHitSize, onTap: () {}),
+            hitTarget(x: 195 / 2172, y: 545 / 724, size: smallHitSize, onTap: _openRoomChat),
             hitTarget(
               x: 455 / 2172,
               y: 545 / 724,
