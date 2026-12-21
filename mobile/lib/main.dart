@@ -9802,8 +9802,7 @@ class _RoomGiftAnimationState extends State<RoomGiftAnimation> {
 class RoomChatSheet extends StatefulWidget {
   final String token;
   final String roomId;
-  final VoidCallback onClose;
-  const RoomChatSheet({super.key, required this.token, required this.roomId, required this.onClose});
+  const RoomChatSheet({super.key, required this.token, required this.roomId});
   @override
   State<RoomChatSheet> createState() => _RoomChatSheetState();
 }
@@ -9955,58 +9954,45 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
   Widget build(BuildContext context) {
     return Material(
       color: Colors.transparent,
-      child: Container(
-        decoration: const BoxDecoration(
-          color: Color(0xDD171225),
-          border: Border(top: BorderSide(color: Color(0xFFFFD15B), width: 1.2)),
-        ),
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () => FocusScope.of(context).unfocus(),
         child: Column(children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 5, 8, 2),
+        // Persistent inline room chat: no close control and no category tabs.
+        // Tapping the message area hides only the keyboard; messages remain visible.
+        Expanded(
+          child: _loading
+            ? const Center(child: CircularProgressIndicator(color: Color(0xFFFFD15B)))
+            : _messages.isEmpty
+              ? Center(child: Text(_error ?? 'No messages yet. Say hello!',
+                  style: const TextStyle(color: Colors.white70), textAlign: TextAlign.center))
+              : ListView.builder(controller: _scroll, padding: const EdgeInsets.only(bottom: 8),
+                  itemCount: _messages.length, itemBuilder: (_, i) => _row(_messages[i])),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 7, 12, 8),
+          child: Container(
+            decoration: BoxDecoration(color: const Color(0x33171225),
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(color: const Color(0xFFFFD15B), width: 1.5)),
             child: Row(children: [
-              const Text('All   Message   Gift   Other',
-                style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700)),
-              const Spacer(),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                onPressed: widget.onClose,
-                icon: const Icon(Icons.close_rounded, color: Color(0xFFFFD15B), size: 21),
-              ),
+              const SizedBox(width: 13),
+              Expanded(child: TextField(
+                controller: _controller, focusNode: _inputFocus, autofocus: true, minLines: 1, maxLines: 3,
+                textInputAction: TextInputAction.send, onSubmitted: (_) => _send(),
+                style: const TextStyle(color: Colors.white, fontSize: 14),
+                decoration: const InputDecoration(hintText: 'Type a message...',
+                  hintStyle: TextStyle(color: Colors.white60), border: InputBorder.none),
+              )),
+              IconButton(onPressed: _sending ? null : _send,
+                icon: _sending
+                  ? const SizedBox(width: 18, height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFFFD15B)))
+                  : const Icon(Icons.send_rounded, color: Color(0xFFFFD15B))),
             ]),
           ),
-          Expanded(
-            child: _loading
-              ? const Center(child: CircularProgressIndicator(color: Color(0xFFFFD15B)))
-              : _messages.isEmpty
-                ? Center(child: Text(_error ?? 'No messages yet. Say hello!',
-                    style: const TextStyle(color: Colors.white70), textAlign: TextAlign.center))
-                : ListView.builder(controller: _scroll, padding: const EdgeInsets.only(bottom: 8),
-                    itemCount: _messages.length, itemBuilder: (_, i) => _row(_messages[i])),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 7, 12, 8),
-            child: Container(
-              decoration: BoxDecoration(color: Colors.transparent,
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(color: const Color(0xFFFFD15B), width: 1.5)),
-              child: Row(children: [
-                const SizedBox(width: 13),
-                Expanded(child: TextField(
-                  controller: _controller, focusNode: _inputFocus, autofocus: true, minLines: 1, maxLines: 3,
-                  textInputAction: TextInputAction.send, onSubmitted: (_) => _send(),
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
-                  decoration: const InputDecoration(hintText: 'Type a message...',
-                    hintStyle: TextStyle(color: Colors.white60), border: InputBorder.none),
-                )),
-                IconButton(onPressed: _sending ? null : _send,
-                  icon: _sending
-                    ? const SizedBox(width: 18, height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFFFD15B)))
-                    : const Icon(Icons.send_rounded, color: Color(0xFFFFD15B))),
-              ]),
-            ),
-          ),
-        ]),
+        ),
+      ]),
       ),
     );
   }
@@ -10603,12 +10589,6 @@ bool get _currentUserSeatIsMuted {
   void _openRoomChat() {
     if (_roomChatOpen) return;
     setState(() => _roomChatOpen = true);
-  }
-
-  void _closeRoomChat() {
-    if (!mounted || !_roomChatOpen) return;
-    FocusManager.instance.primaryFocus?.unfocus();
-    setState(() => _roomChatOpen = false);
   }
 
 void _roomMessage(String message) {
@@ -11355,9 +11335,21 @@ Future<void> loadRoomMembers() async {
     return PopScope<void>(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) _minimizeRoom();
+        if (didPop) return;
+        if (MediaQuery.of(context).viewInsets.bottom > 0) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          return;
+        }
+        _minimizeRoom();
       },
-      child: Stack(
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () {
+          if (MediaQuery.of(context).viewInsets.bottom > 0) {
+            FocusManager.instance.primaryFocus?.unfocus();
+          }
+        },
+        child: Stack(
         fit: StackFit.expand,
         children: [
           // One continuous room-theme layer sits behind the complete room UI,
@@ -12471,25 +12463,23 @@ SafeArea(
               ),
             ),
           if (_roomChatOpen)
-            Positioned.fill(
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: FractionallySizedBox(
-                  widthFactor: 1,
-                  heightFactor: 0.56,
-                  child: RoomChatSheet(
-                    key: const ValueKey('mindo-inline-room-chat'),
-                    token: widget.token,
-                    roomId: widget.roomId,
-                    onClose: _closeRoomChat,
-                  ),
-                ),
+            Positioned(
+              left: 0,
+              right: 0,
+              // Keep the message composer above the room's fixed bottom controls.
+              bottom: 88,
+              height: MediaQuery.of(context).size.height * 0.43,
+              child: RoomChatSheet(
+                key: const ValueKey('mindo-inline-room-chat'),
+                token: widget.token,
+                roomId: widget.roomId,
               ),
             ),
         ],
       ),
           ),
         ],
+        ),
       ),
     );
   }
