@@ -938,7 +938,7 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
     with SingleTickerProviderStateMixin {
   static const _playlistKey = 'mindo_local_mp3_playlist_v1';
   static const _gold = Color(0xFFE8C46A);
-  static const _panel = Color(0xFF2B1B46);
+  static const _panel = Color(0xFF211638);
 
   final AudioPlayer _player = AudioPlayer();
   final List<_MindoLocalTrack> _tracks = [];
@@ -1264,8 +1264,8 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
     setState(() {
       _minimized = true;
       _miniPosition = Offset(
-        (size.width - 104).clamp(8.0, (size.width - 88).clamp(8.0, double.infinity)).toDouble(),
-        (MediaQuery.paddingOf(context).top + 110).clamp(8.0, (size.height - 118).clamp(8.0, double.infinity)).toDouble(),
+        (size.width - 86).clamp(8.0, (size.width - 70).clamp(8.0, double.infinity)).toDouble(),
+        (MediaQuery.paddingOf(context).top + 110).clamp(8.0, (size.height - 102).clamp(8.0, double.infinity)).toDouble(),
       );
     });
   }
@@ -1276,16 +1276,24 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
 
   Widget _buildMiniDisc() {
     final media = MediaQuery.of(context);
-    const discSize = 88.0;
+    const discSize = 70.0;
     final maxLeft = (media.size.width - discSize).clamp(0.0, double.infinity).toDouble();
     final maxTop = (media.size.height - discSize - media.padding.bottom).clamp(0.0, double.infinity).toDouble();
     final safeMinTop = media.padding.top.clamp(0.0, maxTop).toDouble();
     return Positioned(
       left: _miniPosition.dx.clamp(0.0, maxLeft).toDouble(),
       top: _miniPosition.dy.clamp(safeMinTop, maxTop).toDouble(),
-      width: discSize,
-      height: discSize,
-      child: GestureDetector(
+      width: discSize + 18,
+      height: discSize + 18,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: 0,
+            top: 0,
+            width: discSize,
+            height: discSize,
+            child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: _restorePlayer,
         onPanUpdate: (details) {
@@ -1316,23 +1324,45 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
               children: [
                 for (int i = 0; i < 5; i++)
                   Container(
-                    width: 68.0 - i * 8,
-                    height: 68.0 - i * 8,
+                    width: 54.0 - i * 7,
+                    height: 54.0 - i * 7,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       border: Border.all(color: Colors.white.withOpacity(0.10)),
                     ),
                   ),
                 Container(
-                  width: 29,
-                  height: 29,
+                  width: 23,
+                  height: 23,
                   decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFFE8C46A)),
-                  child: const Icon(Icons.music_note_rounded, color: Color(0xFF211638), size: 18),
+                  child: const Icon(Icons.music_note_rounded, color: Color(0xFF211638), size: 15),
                 ),
               ],
             ),
           ),
         ),
+            ),
+          ),
+          Positioned(
+            right: -2,
+            top: -5,
+            child: Material(
+              color: const Color(0xFF211638),
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () async {
+                  await _stopDj();
+                  if (mounted) Navigator.of(context).pop();
+                },
+                child: const Padding(
+                  padding: EdgeInsets.all(3),
+                  child: Icon(Icons.close_rounded, color: _gold, size: 16),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1340,13 +1370,10 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
   @override
   Widget build(BuildContext context) {
     if (_minimized) {
-      return Scaffold(
-        backgroundColor: Colors.transparent,
-        body: Stack(
-          children: [
-            Positioned.fill(child: IgnorePointer(child: Container(color: Colors.transparent))),
-            _buildMiniDisc(),
-          ],
+      return SizedBox.expand(
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [_buildMiniDisc()],
         ),
       );
     }
@@ -1355,7 +1382,12 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
         : null;
     final maxMs = math.max(1, _duration.inMilliseconds);
     final value = _position.inMilliseconds.clamp(0, maxMs).toDouble();
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && !_minimized) _minimizePlayer();
+      },
+      child: Scaffold(
       backgroundColor: const Color(0xFF100B1C),
       appBar: AppBar(
         backgroundColor: const Color(0xFF171025),
@@ -1363,6 +1395,11 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
         elevation: 0,
         title: const Text('MINDO MUSIC', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.4)),
         centerTitle: true,
+        leading: IconButton(
+          tooltip: 'Minimize music player',
+          onPressed: _minimizePlayer,
+          icon: const Icon(Icons.arrow_back_rounded, color: _gold),
+        ),
         actions: [
           IconButton(
             tooltip: 'Minimize music player',
@@ -1384,7 +1421,7 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [Color(0xFF48266F), Color(0xFF241438), Color(0xFF392052)],
+                  colors: [Color(0xFF39245E), Color(0xFF1A122B), Color(0xFF2B1A42)],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
@@ -1403,7 +1440,7 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
                       width: 184, height: 184,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        gradient: const RadialGradient(colors: [Color(0xFF7955A5), Color(0xFF34204F), Color(0xFF09070E)], stops: [0.12, 0.45, 1]),
+                        gradient: const RadialGradient(colors: [Color(0xFF6B4B91), Color(0xFF241832), Color(0xFF09070E)], stops: [0.12, 0.45, 1]),
                         border: Border.all(color: _gold, width: 2),
                         boxShadow: [BoxShadow(color: _gold.withOpacity(0.25), blurRadius: 24)],
                       ),
@@ -1534,6 +1571,7 @@ class _MindoMusicPlayerScreenState extends State<MindoMusicPlayerScreen>
             const Text('Up to 3 DJs can broadcast in one room. Your microphone and music are independent. Music pause stops only the DJ stream.', style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.45)),
           ],
         ),
+      ),
       ),
     );
   }
@@ -7151,7 +7189,7 @@ class _MindoWealthLevelScreenState extends State<MindoWealthLevelScreen> {
           decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), gradient: LinearGradient(colors: [color, color.withOpacity(.65)]), border: Border.all(color: Colors.white54, width: .7)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             if (iconUrl != null && iconUrl.isNotEmpty) ClipOval(child: Image.network(iconUrl, width: 24, height: 24, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.workspace_premium, color: Colors.white, size: 23)))
-            else const Icon(Icons.workspace_premium, color: Colors.white, size: 18),
+            else const Icon(Icons.workspace_premium, color: Colors.white, size: 15),
             const SizedBox(width: 7), Text('$firstLevel', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
           ]),
         ))),
@@ -11848,7 +11886,7 @@ SafeArea(
                           this.context,
                           PageRouteBuilder<void>(
                             opaque: false,
-                            barrierColor: Colors.transparent,
+                            barrierColor: null,
                             pageBuilder: (_, __, ___) => MindoMusicPlayerScreen(
                               token: widget.token,
                               roomId: widget.roomId,
