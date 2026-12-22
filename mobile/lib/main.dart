@@ -9953,10 +9953,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
   Widget build(BuildContext context) {
     return Material(
       color: Colors.transparent,
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: () => FocusScope.of(context).unfocus(),
-        child: Column(children: [
+      child: Column(children: [
         // Persistent inline room chat: no close control and no category tabs.
         // Tapping the message area hides only the keyboard; messages remain visible.
         Expanded(
@@ -9992,7 +9989,6 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
           ),
         ),
       ]),
-      ),
     );
   }
 }
@@ -10586,7 +10582,10 @@ bool get _currentUserSeatIsMuted {
 }
 
   void _openRoomChat() {
-    if (_roomChatOpen) return;
+    if (_roomChatOpen) {
+      FocusManager.instance.primaryFocus?.requestFocus();
+      return;
+    }
     setState(() => _roomChatOpen = true);
   }
 
@@ -11799,8 +11798,11 @@ actions: [
           ),
           const SizedBox(height: 7),
           Expanded(
-            child:
-                GridView.builder(
+            child: Column(
+              children: [
+                Expanded(
+                  flex: 5,
+                  child: GridView.builder(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 5,
@@ -12047,6 +12049,18 @@ child: Column(
 );
                       
               },
+            ),
+                ),
+                if (_roomChatOpen)
+                  Expanded(
+                    flex: 4,
+                    child: RoomChatSheet(
+                      key: const ValueKey('mindo-inline-room-chat'),
+                      token: widget.token,
+                      roomId: widget.roomId,
+                    ),
+                  ),
+              ],
             ),
           ),
 
@@ -12463,22 +12477,6 @@ SafeArea(
                     ]),
                   ),
                 ),
-              ),
-            ),
-          if (_roomChatOpen)
-            Positioned(
-              left: 0,
-              right: 0,
-              // Start directly below the seat area. When the keyboard is closed,
-              // reserve the lower room-control zone (including the floating game
-              // and gift buttons). When the keyboard opens, Scaffold resizes the
-              // room body and the chat composer sits immediately above it.
-              top: MediaQuery.of(context).size.height * 0.43,
-              bottom: MediaQuery.of(context).viewInsets.bottom > 0 ? 0 : 158,
-              child: RoomChatSheet(
-                key: const ValueKey('mindo-inline-room-chat'),
-                token: widget.token,
-                roomId: widget.roomId,
               ),
             ),
         ],
