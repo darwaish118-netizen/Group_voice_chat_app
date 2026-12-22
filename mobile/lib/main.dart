@@ -9960,46 +9960,45 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
 
   @override
   Widget build(BuildContext context) {
+    // WhatsApp-style compact composer only; do not open a separate message panel.
     return Material(
       color: Colors.transparent,
-      child: Column(children: [
-        // Persistent inline room chat: no close control and no category tabs.
-        // Tapping the message area hides only the keyboard; messages remain visible.
-        Expanded(
-          child: _loading
-            ? const Center(child: CircularProgressIndicator(color: Color(0xFFFFD15B)))
-            : _messages.isEmpty
-              ? Center(child: Text(_error ?? 'No messages yet. Say hello!',
-                  style: const TextStyle(color: Colors.white70), textAlign: TextAlign.center))
-              : ListView.builder(controller: _scroll, padding: const EdgeInsets.only(bottom: 8),
-                  itemCount: _messages.length, itemBuilder: (_, i) => _row(_messages[i])),
+      child: Container(
+        decoration: BoxDecoration(
+          color: const Color(0xFF211A35),
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: const Color(0xFFFFD15B), width: 1.5),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 7, 12, 8),
-          child: Container(
-            decoration: BoxDecoration(color: const Color(0x33171225),
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: const Color(0xFFFFD15B), width: 1.5)),
-            child: Row(children: [
-              const SizedBox(width: 13),
-              Expanded(child: TextField(
-                controller: _controller, focusNode: _inputFocus, autofocus: false, minLines: 1, maxLines: 3,
-                textInputAction: TextInputAction.send, onSubmitted: (_) => _send(),
-                style: const TextStyle(color: Colors.white, fontSize: 14),
-                decoration: const InputDecoration(hintText: 'Type a message...',
-                  hintStyle: TextStyle(color: Colors.white60), border: InputBorder.none),
-              )),
-              IconButton(onPressed: _sending ? null : _send,
-                icon: _sending
-                  ? const SizedBox(width: 18, height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFFFD15B)))
-                  : const Icon(Icons.send_rounded, color: Color(0xFFFFD15B))),
-            ]),
+        child: Row(children: [
+          const SizedBox(width: 13),
+          Expanded(child: TextField(
+            controller: _controller,
+            focusNode: _inputFocus,
+            autofocus: false,
+            minLines: 1,
+            maxLines: 1,
+            textInputAction: TextInputAction.send,
+            onSubmitted: (_) => _send(),
+            style: const TextStyle(color: Colors.white, fontSize: 14),
+            decoration: const InputDecoration(
+              hintText: 'Type a message...',
+              hintStyle: TextStyle(color: Colors.white60),
+              border: InputBorder.none,
+              isDense: true,
+            ),
+          )),
+          IconButton(
+            onPressed: _sending ? null : _send,
+            icon: _sending
+              ? const SizedBox(width: 18, height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFFFD15B)))
+              : const Icon(Icons.send_rounded, color: Color(0xFFFFD15B)),
           ),
-        ),
-      ]),
+        ]),
+      ),
     );
   }
+
 }
 
 class VoiceRoomScreen
@@ -11368,14 +11367,9 @@ Future<void> loadRoomMembers() async {
         }
         _minimizeRoom();
       },
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: () {
-          if (_roomChatOpen || MediaQuery.of(context).viewInsets.bottom > 0) {
-            _closeRoomChatInput();
-          }
-        },
-        child: Stack(
+      // Do not attach a room-wide tap-to-dismiss handler here: it also
+      // receives taps intended for the chat TextField and immediately steals focus.
+      child: Stack(
         fit: StackFit.expand,
         children: [
           // One continuous room-theme layer sits behind the complete room UI,
@@ -12080,16 +12074,19 @@ child: Column(
             ),
                 ),
                 if (_roomChatOpen)
-                  Expanded(
-                    flex: 4,
-                    child: RoomChatSheet(
-                      key: _roomChatKey,
-                      token: widget.token,
-                      roomId: widget.roomId,
-                      onMessageSent: () {
-                        if (!mounted) return;
-                        _closeRoomChatInput();
-                      },
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+                    child: SizedBox(
+                      height: 54,
+                      child: RoomChatSheet(
+                        key: _roomChatKey,
+                        token: widget.token,
+                        roomId: widget.roomId,
+                        onMessageSent: () {
+                          if (!mounted) return;
+                          _closeRoomChatInput();
+                        },
+                      ),
                     ),
                   ),
               ],
@@ -12516,7 +12513,6 @@ SafeArea(
           ),
         ],
         ),
-      ),
     );
   }
 
