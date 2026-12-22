@@ -10584,12 +10584,30 @@ bool get _currentUserSeatIsMuted {
   return seatNumber != null && mutedSeatNumbers.contains(seatNumber);
 }
 
+  void _closeRoomChatInput() {
+    if (!_roomChatOpen) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (mounted) setState(() => _roomChatOpen = false);
+  }
+
+  // Close the inline composer whenever Android dismisses the keyboard.
+  @override
+  void didChangeMetrics() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_roomChatOpen) return;
+      if (MediaQuery.of(context).viewInsets.bottom <= 0) {
+        setState(() => _roomChatOpen = false);
+      }
+    });
+  }
+
   void _openRoomChat() {
-    if (_roomChatOpen) {
-      FocusManager.instance.primaryFocus?.requestFocus();
-      return;
-    }
-    setState(() => _roomChatOpen = true);
+    if (!_roomChatOpen) setState(() => _roomChatOpen = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _roomChatOpen) {
+        FocusManager.instance.primaryFocus?.requestFocus();
+      }
+    });
   }
 
 void _roomMessage(String message) {
@@ -11337,8 +11355,8 @@ Future<void> loadRoomMembers() async {
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        if (MediaQuery.of(context).viewInsets.bottom > 0) {
-          FocusManager.instance.primaryFocus?.unfocus();
+        if (MediaQuery.of(context).viewInsets.bottom > 0 || _roomChatOpen) {
+          _closeRoomChatInput();
           return;
         }
         _minimizeRoom();
@@ -11346,8 +11364,8 @@ Future<void> loadRoomMembers() async {
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTap: () {
-          if (MediaQuery.of(context).viewInsets.bottom > 0) {
-            FocusManager.instance.primaryFocus?.unfocus();
+          if (_roomChatOpen || MediaQuery.of(context).viewInsets.bottom > 0) {
+            _closeRoomChatInput();
           }
         },
         child: Stack(
@@ -12063,8 +12081,7 @@ child: Column(
                       roomId: widget.roomId,
                       onMessageSent: () {
                         if (!mounted) return;
-                        FocusManager.instance.primaryFocus?.unfocus();
-                        setState(() => _roomChatOpen = false);
+                        _closeRoomChatInput();
                       },
                     ),
                   ),
