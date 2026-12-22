@@ -11408,7 +11408,9 @@ Future<void> loadRoomMembers() async {
           ),
           Scaffold(
       resizeToAvoidBottomInset: false,
-      backgroundColor: Colors.transparent,
+      // Keep the room body on its original dark theme instead of exposing
+      // the default grey Material surface behind transparent room widgets.
+      backgroundColor: const Color(0xFF211A35),
       extendBody: true,
       appBar: AppBar(
         automaticallyImplyLeading: false,
