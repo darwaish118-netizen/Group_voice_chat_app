@@ -283,17 +283,8 @@ await pool.query(`
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS private_messages_pair_idx ON private_messages(sender_id, recipient_id, created_at DESC)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS private_messages_recipient_idx ON private_messages(recipient_id, created_at DESC)`);
-  // Public room chat is stored separately from one-to-one private messages.
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS room_messages (
-      id UUID PRIMARY KEY,
-      room_id UUID NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
-      sender_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      body TEXT NOT NULL CHECK (char_length(body) BETWEEN 1 AND 500),
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `);
-  await pool.query(`CREATE INDEX IF NOT EXISTS room_messages_room_created_idx ON room_messages(room_id, created_at DESC)`);
+  // Room chat is intentionally NOT persisted. Purge any legacy permanent chat table.
+  await pool.query(`DROP TABLE IF EXISTS room_messages`);
   await pool.query(`
   CREATE TABLE IF NOT EXISTS room_moderators (
     id UUID PRIMARY KEY,
@@ -1310,43 +1301,32 @@ app.post("/api/chat/:userId/messages", authMiddleware, async (req, res) => {
 });
 
 // -------------------------
-// Public room chat (kept separate from private one-to-one chat)
+// Ephemeral public room chat (RAM only; never persisted to PostgreSQL)
 // -------------------------
+const ephemeralRoomChats = new Map();
+const ROOM_CHAT_MAX_MESSAGES = 100;
+const ROOM_CHAT_TTL_MS = 6 * 60 * 60 * 1000;
+function getEphemeralRoomChat(roomId) {
+  const now = Date.now();
+  let chat = ephemeralRoomChats.get(roomId);
+  if (!chat) { chat = []; ephemeralRoomChats.set(roomId, chat); }
+  while (chat.length && now - chat[0]._createdMs > ROOM_CHAT_TTL_MS) chat.shift();
+  while (chat.length > ROOM_CHAT_MAX_MESSAGES) chat.shift();
+  return chat;
+}
+
 app.get("/api/rooms/:roomId/chat/messages", authMiddleware, async (req, res) => {
   if (!pool) return res.status(503).json({ message: "Database is not configured" });
   try {
     const membership = await pool.query(
-      `SELECT 1 FROM room_presence WHERE room_id = $1 AND user_id = $2
-       AND last_seen > NOW() - INTERVAL '2 minutes'`,
-      [req.params.roomId, req.user.id]
-    );
+      `SELECT entered_at FROM room_presence WHERE room_id = $1 AND user_id = $2
+       AND last_seen > NOW() - INTERVAL '2 minutes'`, [req.params.roomId, req.user.id]);
     if (!membership.rows.length) return res.status(403).json({ message: "You must be in this room to view its chat" });
-    const result = await pool.query(`
-      SELECT rm.id, rm.room_id, rm.sender_id, rm.body, rm.created_at,
-        COALESCE(NULLIF(u.display_name, ''), u.username) AS sender_name,
-        u.avatar_url AS sender_avatar,
-        COALESCE((SELECT MAX(lc.level_number) FROM level_config lc
-          JOIN user_level_stats uls ON uls.user_id = u.id
-          WHERE lc.level_type = 'wealth' AND lc.min_coins IS NOT NULL
-            AND lc.min_coins <= uls.wealth_value), 1) AS wealth_level,
-        COALESCE((SELECT MAX(lc.level_number) FROM level_config lc
-          JOIN user_level_stats uls ON uls.user_id = u.id
-          WHERE lc.level_type = 'charm' AND lc.min_coins IS NOT NULL
-            AND lc.min_coins <= uls.charm_value), 1) AS charm_level,
-        (SELECT lc.icon_url FROM level_config lc
-          JOIN user_level_stats uls ON uls.user_id = u.id
-          WHERE lc.level_type = 'wealth' AND lc.min_coins IS NOT NULL
-            AND lc.min_coins <= uls.wealth_value
-          ORDER BY lc.level_number DESC LIMIT 1) AS wealth_level_icon_url,
-        (SELECT lc.icon_url FROM level_config lc
-          JOIN user_level_stats uls ON uls.user_id = u.id
-          WHERE lc.level_type = 'charm' AND lc.min_coins IS NOT NULL
-            AND lc.min_coins <= uls.charm_value
-          ORDER BY lc.level_number DESC LIMIT 1) AS charm_level_icon_url
-      FROM room_messages rm JOIN users u ON u.id = rm.sender_id
-      WHERE rm.room_id = $1 ORDER BY rm.created_at DESC LIMIT 100
-    `, [req.params.roomId]);
-    res.json({ messages: result.rows.reverse() });
+    const enteredAt = new Date(membership.rows[0].entered_at).getTime();
+    const messages = getEphemeralRoomChat(req.params.roomId)
+      .filter(m => m._createdMs >= enteredAt)
+      .map(({ _createdMs, ...m }) => m);
+    res.json({ messages });
   } catch (error) {
     console.error("Room chat load failed:", error);
     res.status(500).json({ message: "Could not load room chat" });
@@ -1360,16 +1340,32 @@ app.post("/api/rooms/:roomId/chat/messages", authMiddleware, async (req, res) =>
   try {
     const membership = await pool.query(
       `SELECT 1 FROM room_presence WHERE room_id = $1 AND user_id = $2
-       AND last_seen > NOW() - INTERVAL '2 minutes'`,
-      [req.params.roomId, req.user.id]
-    );
+       AND last_seen > NOW() - INTERVAL '2 minutes'`, [req.params.roomId, req.user.id]);
     if (!membership.rows.length) return res.status(403).json({ message: "You must be in this room to send messages" });
-    const inserted = await pool.query(`
-      INSERT INTO room_messages(id, room_id, sender_id, body)
-      VALUES ($1, $2, $3, $4)
-      RETURNING id, room_id, sender_id, body, created_at
-    `, [uuidv4(), req.params.roomId, req.user.id, body]);
-    res.status(201).json({ message: inserted.rows[0] });
+    // Fetch public profile metadata only. Message body is never written to SQL.
+    const profile = await pool.query(`
+      SELECT COALESCE(NULLIF(u.display_name, ''), u.username) AS sender_name,
+        u.avatar_url AS sender_avatar,
+        COALESCE((SELECT MAX(lc.level_number) FROM level_config lc JOIN user_level_stats uls ON uls.user_id=u.id
+          WHERE lc.level_type='wealth' AND lc.min_coins IS NOT NULL AND lc.min_coins<=uls.wealth_value),1) AS wealth_level,
+        COALESCE((SELECT MAX(lc.level_number) FROM level_config lc JOIN user_level_stats uls ON uls.user_id=u.id
+          WHERE lc.level_type='charm' AND lc.min_coins IS NOT NULL AND lc.min_coins<=uls.charm_value),1) AS charm_level,
+        (SELECT lc.icon_url FROM level_config lc JOIN user_level_stats uls ON uls.user_id=u.id
+          WHERE lc.level_type='wealth' AND lc.min_coins IS NOT NULL AND lc.min_coins<=uls.wealth_value
+          ORDER BY lc.level_number DESC LIMIT 1) AS wealth_level_icon_url,
+        (SELECT lc.icon_url FROM level_config lc JOIN user_level_stats uls ON uls.user_id=u.id
+          WHERE lc.level_type='charm' AND lc.min_coins IS NOT NULL AND lc.min_coins<=uls.charm_value
+          ORDER BY lc.level_number DESC LIMIT 1) AS charm_level_icon_url
+      FROM users u WHERE u.id=$1 LIMIT 1`, [req.user.id]);
+    if (!profile.rows.length) return res.status(404).json({ message: "User profile not found" });
+    const now = new Date();
+    const message = { id: uuidv4(), room_id: req.params.roomId, sender_id: req.user.id,
+      body, created_at: now.toISOString(), ...profile.rows[0], _createdMs: now.getTime() };
+    const chat = getEphemeralRoomChat(req.params.roomId);
+    chat.push(message);
+    while (chat.length > ROOM_CHAT_MAX_MESSAGES) chat.shift();
+    const { _createdMs, ...publicMessage } = message;
+    res.status(201).json({ message: publicMessage });
   } catch (error) {
     console.error("Room chat send failed:", error);
     res.status(500).json({ message: "Could not send room message" });
