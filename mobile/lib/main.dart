@@ -10023,6 +10023,7 @@ class VoiceRoomScreen
 class _VoiceRoomScreenState
     extends State<VoiceRoomScreen> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   bool _roomChatOpen = false;
+  final Object _roomChatTapGroup = Object();
   bool _isRoomFollowed = false;
   bool _roomFollowLoading = false;
   bool microphoneOn = false;
@@ -10590,24 +10591,18 @@ bool get _currentUserSeatIsMuted {
     if (mounted) setState(() => _roomChatOpen = false);
   }
 
-  // Close the inline composer whenever Android dismisses the keyboard.
+  // Keyboard visibility is controlled by the TextField focus and PopScope;
+  // taps outside the chat TapRegion close both keyboard and composer.
   @override
   void didChangeMetrics() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_roomChatOpen) return;
-      if (MediaQuery.of(context).viewInsets.bottom <= 0) {
-        setState(() => _roomChatOpen = false);
-      }
-    });
+    // Intentionally no state change here. Back-button handling is in PopScope.
   }
 
   void _openRoomChat() {
-    if (!_roomChatOpen) setState(() => _roomChatOpen = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _roomChatOpen) {
-        FocusManager.instance.primaryFocus?.requestFocus();
-      }
-    });
+    if (_roomChatOpen) return;
+    // RoomChatSheet requests focus from its own TextField after its first frame.
+    // Avoid requesting whichever widget currently owns primaryFocus.
+    setState(() => _roomChatOpen = true);
   }
 
 void _roomMessage(String message) {
@@ -11355,7 +11350,8 @@ Future<void> loadRoomMembers() async {
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        if (MediaQuery.of(context).viewInsets.bottom > 0 || _roomChatOpen) {
+        // Back closes the keyboard and the inline composer together.
+        if (_roomChatOpen || MediaQuery.of(context).viewInsets.bottom > 0) {
           _closeRoomChatInput();
           return;
         }
@@ -11363,11 +11359,9 @@ Future<void> loadRoomMembers() async {
       },
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
-        onTap: () {
-          if (_roomChatOpen || MediaQuery.of(context).viewInsets.bottom > 0) {
-            _closeRoomChatInput();
-          }
-        },
+        // Do not dismiss chat from a parent tap recognizer: taps on the Chat
+        // button and TextField bubble here and previously closed the composer.
+        onTap: () {},
         child: Stack(
         fit: StackFit.expand,
         children: [
@@ -12075,14 +12069,18 @@ child: Column(
                 if (_roomChatOpen)
                   Expanded(
                     flex: 4,
-                    child: RoomChatSheet(
-                      key: const ValueKey('mindo-inline-room-chat'),
-                      token: widget.token,
-                      roomId: widget.roomId,
-                      onMessageSent: () {
-                        if (!mounted) return;
-                        _closeRoomChatInput();
-                      },
+                    child: TapRegion(
+                      groupId: _roomChatTapGroup,
+                      onTapOutside: (_) => _closeRoomChatInput(),
+                      child: RoomChatSheet(
+                        key: const ValueKey('mindo-inline-room-chat'),
+                        token: widget.token,
+                        roomId: widget.roomId,
+                        onMessageSent: () {
+                          if (!mounted) return;
+                          _closeRoomChatInput();
+                        },
+                      ),
                     ),
                   ),
               ],
@@ -12232,7 +12230,15 @@ SafeArea(
                   ),
                 ),
               ),
-            hitTarget(x: 195 / 2172, y: 545 / 724, size: smallHitSize, onTap: _openRoomChat),
+            TapRegion(
+              groupId: _roomChatTapGroup,
+              child: hitTarget(
+                x: 195 / 2172,
+                y: 545 / 724,
+                size: smallHitSize,
+                onTap: _openRoomChat,
+              ),
+            ),
             hitTarget(
               x: 455 / 2172,
               y: 545 / 724,
