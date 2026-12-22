@@ -9802,7 +9802,8 @@ class _RoomGiftAnimationState extends State<RoomGiftAnimation> {
 class RoomChatSheet extends StatefulWidget {
   final String token;
   final String roomId;
-  const RoomChatSheet({super.key, required this.token, required this.roomId});
+  final VoidCallback? onMessageSent;
+  const RoomChatSheet({super.key, required this.token, required this.roomId, this.onMessageSent});
   @override
   State<RoomChatSheet> createState() => _RoomChatSheetState();
 }
@@ -9876,7 +9877,9 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
     try {
       await api.sendRoomChatMessage(widget.token, widget.roomId, body);
       _controller.clear();
+      _inputFocus.unfocus();
       await _load();
+      if (mounted) widget.onMessageSent?.call();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -12058,6 +12061,11 @@ child: Column(
                       key: const ValueKey('mindo-inline-room-chat'),
                       token: widget.token,
                       roomId: widget.roomId,
+                      onMessageSent: () {
+                        if (!mounted) return;
+                        FocusManager.instance.primaryFocus?.unfocus();
+                        setState(() => _roomChatOpen = false);
+                      },
                     ),
                   ),
               ],
