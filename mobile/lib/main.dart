@@ -9830,6 +9830,12 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
     _poll = Timer.periodic(const Duration(seconds: 2), (_) => _load());
   }
 
+  // Allows the room Chat control to refocus this exact input without
+  // accidentally requesting focus on an unrelated primary focus node.
+  void focusInput() {
+    if (mounted) _inputFocus.requestFocus();
+  }
+
   @override
   void dispose() {
     _poll?.cancel();
@@ -10022,12 +10028,8 @@ class VoiceRoomScreen
 
 class _VoiceRoomScreenState
     extends State<VoiceRoomScreen> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  final GlobalKey<_RoomChatSheetState> _roomChatKey = GlobalKey<_RoomChatSheetState>();
   bool _roomChatOpen = false;
-  bool _roomChatKeyboardWasShown = false;
-  bool _roomChatSending = false;
-  final TextEditingController _roomChatController = TextEditingController();
-  final FocusNode _roomChatFocusNode = FocusNode();
-  final Object _roomChatTapGroup = Object();
   bool _isRoomFollowed = false;
   bool _roomFollowLoading = false;
   bool microphoneOn = false;
@@ -10550,8 +10552,6 @@ class _VoiceRoomScreenState
     WidgetsBinding.instance.removeObserver(this);
     WakelockPlus.disable();
     _voiceWaveController.dispose();
-    _roomChatController.dispose();
-    _roomChatFocusNode.dispose();
     _presenceHeartbeat?.cancel();
     _reactionPoll?.cancel();
     _giftPoll?.cancel();
@@ -10593,52 +10593,28 @@ bool get _currentUserSeatIsMuted {
 
   void _closeRoomChatInput() {
     if (!_roomChatOpen) return;
-    _roomChatFocusNode.unfocus();
-    _roomChatKeyboardWasShown = false;
+    FocusManager.instance.primaryFocus?.unfocus();
     if (mounted) setState(() => _roomChatOpen = false);
   }
 
-  // Android Back first dismisses the IME. Once the keyboard is gone, close the
-  // composer too so it never remains as a separate panel on the room screen.
+  // Close the inline composer whenever Android dismisses the keyboard.
   @override
   void didChangeMetrics() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_roomChatOpen) return;
-      final keyboardVisible = MediaQuery.of(context).viewInsets.bottom > 0;
-      if (keyboardVisible) {
-        _roomChatKeyboardWasShown = true;
-      } else if (_roomChatKeyboardWasShown) {
-        _closeRoomChatInput();
+      if (MediaQuery.of(context).viewInsets.bottom <= 0) {
+        setState(() => _roomChatOpen = false);
       }
     });
   }
 
   void _openRoomChat() {
-    if (_roomChatOpen) return;
-    _roomChatKeyboardWasShown = false;
-    setState(() => _roomChatOpen = true);
+    if (!_roomChatOpen) setState(() => _roomChatOpen = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _roomChatOpen) {
-        _roomChatFocusNode.requestFocus();
+        _roomChatKey.currentState?.focusInput();
       }
     });
-  }
-
-  Future<void> _sendRoomChatInput() async {
-    final message = _roomChatController.text.trim();
-    if (message.isEmpty || _roomChatSending) return;
-    setState(() => _roomChatSending = true);
-    try {
-      await api.sendRoomChatMessage(widget.token, widget.roomId, message);
-      _roomChatController.clear();
-      if (mounted) _closeRoomChatInput();
-    } catch (e) {
-      if (mounted) {
-        _roomMessage(e.toString().replaceFirst('Exception: ', ''));
-      }
-    } finally {
-      if (mounted) setState(() => _roomChatSending = false);
-    }
   }
 
 void _roomMessage(String message) {
@@ -11386,8 +11362,7 @@ Future<void> loadRoomMembers() async {
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        // Back closes the keyboard and the inline composer together.
-        if (_roomChatOpen || MediaQuery.of(context).viewInsets.bottom > 0) {
+        if (MediaQuery.of(context).viewInsets.bottom > 0 || _roomChatOpen) {
           _closeRoomChatInput();
           return;
         }
@@ -11395,9 +11370,11 @@ Future<void> loadRoomMembers() async {
       },
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
-        // Do not dismiss chat from a parent tap recognizer: taps on the Chat
-        // button and TextField bubble here and previously closed the composer.
-        onTap: () {},
+        onTap: () {
+          if (_roomChatOpen || MediaQuery.of(context).viewInsets.bottom > 0) {
+            _closeRoomChatInput();
+          }
+        },
         child: Stack(
         fit: StackFit.expand,
         children: [
@@ -11407,10 +11384,8 @@ Future<void> loadRoomMembers() async {
             child: ColoredBox(color: Color(0xFF211A35)),
           ),
           Scaffold(
-      resizeToAvoidBottomInset: false,
-      // Keep the room body on its original dark theme instead of exposing
-      // the default grey Material surface behind transparent room widgets.
-      backgroundColor: const Color(0xFF211A35),
+      resizeToAvoidBottomInset: true,
+      backgroundColor: Colors.transparent,
       extendBody: true,
       appBar: AppBar(
         automaticallyImplyLeading: false,
@@ -12104,6 +12079,19 @@ child: Column(
               },
             ),
                 ),
+                if (_roomChatOpen)
+                  Expanded(
+                    flex: 4,
+                    child: RoomChatSheet(
+                      key: _roomChatKey,
+                      token: widget.token,
+                      roomId: widget.roomId,
+                      onMessageSent: () {
+                        if (!mounted) return;
+                        _closeRoomChatInput();
+                      },
+                    ),
+                  ),
               ],
             ),
           ),
@@ -12251,15 +12239,7 @@ SafeArea(
                   ),
                 ),
               ),
-            TapRegion(
-              groupId: _roomChatTapGroup,
-              child: hitTarget(
-                x: 195 / 2172,
-                y: 545 / 724,
-                size: smallHitSize,
-                onTap: _openRoomChat,
-              ),
-            ),
+            hitTarget(x: 195 / 2172, y: 545 / 724, size: smallHitSize, onTap: _openRoomChat),
             hitTarget(
               x: 455 / 2172,
               y: 545 / 724,
@@ -12490,66 +12470,6 @@ SafeArea(
 ),
 ],
           ),
-          if (_roomChatOpen)
-            Positioned(
-              left: 12,
-              right: 12,
-              bottom: MediaQuery.of(context).viewInsets.bottom + 8,
-              child: TapRegion(
-                groupId: _roomChatTapGroup,
-                onTapOutside: (_) => _closeRoomChatInput(),
-                child: Material(
-                  color: Colors.transparent,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF211638),
-                      borderRadius: BorderRadius.circular(28),
-                      border: Border.all(color: const Color(0xFFFFD15B), width: 1.5),
-                      boxShadow: const [
-                        BoxShadow(color: Colors.black45, blurRadius: 12, offset: Offset(0, 3)),
-                      ],
-                    ),
-                    child: Row(
-                      children: [
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: TextField(
-                            controller: _roomChatController,
-                            focusNode: _roomChatFocusNode,
-                            autofocus: false,
-                            minLines: 1,
-                            maxLines: 3,
-                            textInputAction: TextInputAction.send,
-                            onSubmitted: (_) => _sendRoomChatInput(),
-                            style: const TextStyle(color: Colors.white, fontSize: 14),
-                            decoration: const InputDecoration(
-                              hintText: 'Type a message...',
-                              hintStyle: TextStyle(color: Colors.white60),
-                              border: InputBorder.none,
-                              isDense: true,
-                              contentPadding: EdgeInsets.symmetric(vertical: 13),
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          onPressed: _roomChatSending ? null : _sendRoomChatInput,
-                          icon: _roomChatSending
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Color(0xFFFFD15B),
-                                  ),
-                                )
-                              : const Icon(Icons.send_rounded, color: Color(0xFFFFD15B)),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
           if (_activeGiftEvent != null)
             Positioned(
               left: 16,
