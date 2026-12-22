@@ -9824,7 +9824,6 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _inputFocus.requestFocus();
-        SystemChannels.textInput.invokeMethod('TextInput.show');
       }
     });
     _poll = Timer.periodic(const Duration(seconds: 2), (_) => _load());
@@ -9978,7 +9977,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
             child: Row(children: [
               const SizedBox(width: 13),
               Expanded(child: TextField(
-                controller: _controller, focusNode: _inputFocus, autofocus: true, minLines: 1, maxLines: 3,
+                controller: _controller, focusNode: _inputFocus, autofocus: false, minLines: 1, maxLines: 3,
                 textInputAction: TextInputAction.send, onSubmitted: (_) => _send(),
                 style: const TextStyle(color: Colors.white, fontSize: 14),
                 decoration: const InputDecoration(hintText: 'Type a message...',
@@ -12051,6 +12050,9 @@ child: Column(
             ),
           ),
 
+// Keep the room controls completely out of the keyboard layout. The
+// transparent PNG artwork is shown only when the keyboard is dismissed.
+if (MediaQuery.of(context).viewInsets.bottom <= 0)
 SafeArea(
   top: false,
   minimum: const EdgeInsets.only(bottom: 4),
