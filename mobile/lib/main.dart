@@ -9934,7 +9934,6 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
       text: candidate,
       selection: TextSelection.collapsed(offset: start + value.length),
     );
-    if (mounted) setState(() {});
   }
 
   void _deleteCustomText() {
@@ -9947,7 +9946,6 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
       text: old.text.replaceRange(from, end, ''),
       selection: TextSelection.collapsed(offset: from),
     );
-    if (mounted) setState(() {});
   }
 
   Widget _mindoKey(
@@ -11727,8 +11725,10 @@ Future<void> loadRoomMembers() async {
         children: [
           // One continuous room-theme layer sits behind the complete room UI,
           // including the header, trophy/members controls and bottom controls.
+          // Keep the room UI transparent so the selected room/theme
+          // background remains visible behind seats, chat and bottom controls.
           const Positioned.fill(
-            child: ColoredBox(color: Color(0xFF211A35)),
+            child: ColoredBox(color: Colors.transparent),
           ),
           Scaffold(
       resizeToAvoidBottomInset: true,
