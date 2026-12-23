@@ -9997,41 +9997,56 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
                   ),
           ),
           if (widget.showComposer)
+            // This is the keyboard-attached accessory surface. Its peach
+            // background and rounded top edge visually continue into the
+            // Android keyboard below; the message field is inset inside it,
+            // not rendered as a separate floating room panel.
             Container(
-              height: 54,
-              margin: EdgeInsets.zero,
-              decoration: BoxDecoration(
-                color: const Color(0xFF211A35),
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(color: const Color(0xFFFFD15B), width: 1.5),
-              ),
-              child: Row(children: [
-                const SizedBox(width: 13),
-                Expanded(child: TextField(
-                  controller: _controller,
-                  focusNode: _inputFocus,
-                  autofocus: false,
-                  minLines: 1,
-                  maxLines: 1,
-                  textInputAction: TextInputAction.send,
-                  inputFormatters: const [_MindoRoomChatWordLimitFormatter(160)],
-                  onSubmitted: (_) => _send(),
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
-                  decoration: const InputDecoration(
-                    hintText: 'Type a message...',
-                    hintStyle: TextStyle(color: Colors.white60),
-                    border: InputBorder.none,
-                    isDense: true,
-                  ),
-                )),
-                IconButton(
-                  onPressed: _sending ? null : _send,
-                  icon: _sending
-                    ? const SizedBox(width: 18, height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFFFD15B)))
-                    : const Icon(Icons.send_rounded, color: Color(0xFFFFD15B)),
+              height: 66,
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
+              decoration: const BoxDecoration(
+                color: Color(0xFFFFE5B5),
+                borderRadius: BorderRadius.only(
+                  topLeft: Radius.circular(18),
+                  topRight: Radius.circular(18),
                 ),
-              ]),
+              ),
+              child: Container(
+                height: 52,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF211A35),
+                  borderRadius: BorderRadius.circular(26),
+                  border: Border.all(color: const Color(0xFFFFD15B), width: 1.5),
+                ),
+                child: Row(children: [
+                  const SizedBox(width: 13),
+                  Expanded(child: TextField(
+                    controller: _controller,
+                    focusNode: _inputFocus,
+                    autofocus: false,
+                    minLines: 1,
+                    maxLines: 1,
+                    textInputAction: TextInputAction.send,
+                    inputFormatters: const [_MindoRoomChatWordLimitFormatter(160)],
+                    onSubmitted: (_) => _send(),
+                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                    decoration: const InputDecoration(
+                      hintText: 'Type a message...',
+                      hintStyle: TextStyle(color: Colors.white60),
+                      border: InputBorder.none,
+                      isDense: true,
+                    ),
+                  )),
+                  IconButton(
+                    onPressed: _sending ? null : _send,
+                    icon: _sending
+                      ? const SizedBox(width: 18, height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFFFD15B)))
+                      : const Icon(Icons.send_rounded, color: Color(0xFFFFD15B)),
+                  ),
+                ]),
+              ),
             ),
         ],
       ),
