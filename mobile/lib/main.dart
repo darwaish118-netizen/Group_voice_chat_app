@@ -9869,11 +9869,15 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
       final changed = rows.length != _messages.length ||
           (rows.isNotEmpty && _messages.isNotEmpty &&
            rows.last['id']?.toString() != _messages.last['id']?.toString());
-      setState(() {
-        _messages..clear()..addAll(rows);
-        _loading = false;
-        _error = null;
-      });
+      // Avoid rebuilding the entire custom keyboard on every unchanged
+      // two-second chat poll. Rebuild only when messages/state actually change.
+      if (changed || initial || _loading || _error != null) {
+        setState(() {
+          _messages..clear()..addAll(rows);
+          _loading = false;
+          _error = null;
+        });
+      }
       if (changed || initial) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (_scroll.hasClients) {
@@ -9892,7 +9896,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
   Future<void> _send() async {
     final body = _controller.text.trim();
     if (body.isEmpty || _sending) return;
-    setState(() => _sending = true);
+    _sending = true;
     try {
       await api.sendRoomChatMessage(widget.token, widget.roomId, body);
       _controller.clear();
@@ -9906,7 +9910,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
         ));
       }
     } finally {
-      if (mounted) setState(() => _sending = false);
+      _sending = false;
     }
   }
 
@@ -9915,6 +9919,23 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
   static const Color _mindoKeyboardGold = Color(0xFFFFD400);
   bool _symbols = false;
   bool _shift = true;
+  String _keyboardLanguage = 'English';
+
+  void _cycleKeyboardLanguage() {
+    setState(() {
+      _keyboardLanguage = _keyboardLanguage == 'English'
+          ? 'Urdu'
+          : _keyboardLanguage == 'Urdu'
+              ? 'Arabic'
+              : 'English';
+      _symbols = false;
+      _shift = _keyboardLanguage == 'English';
+    });
+  }
+
+  TextDirection get _keyboardTextDirection =>
+      _keyboardLanguage == 'English' ? TextDirection.ltr : TextDirection.rtl;
+
   static const List<String> _emojiItems = [
     '😀','😃','😄','😁','😆','😅','😂','🤣','😊','😇','🙂','🙃',
     '😉','😍','🥰','😘','😗','😋','😎','🤩','🥳','😭','😢','😡',
@@ -10040,10 +10061,27 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
   }
 
   Widget _mindoKeyboard() {
-    final top = _symbols ? '1234567890' : 'qwertyuiop';
-    final middle = _symbols ? '@#\$%&-+()' : 'asdfghjkl';
-    final bottom = _symbols ? '*\"\':;!/?' : 'zxcvbnm';
-
+    final top = _symbols
+        ? '1234567890'
+        : _keyboardLanguage == 'Urdu'
+            ? 'قوعرتےئیہپ'
+            : _keyboardLanguage == 'Arabic'
+                ? 'ضصثقفغعهخح'
+                : 'qwertyuiop';
+    final middle = _symbols
+        ? '@#\$%&-+()'
+        : _keyboardLanguage == 'Urdu'
+            ? 'اسدفگحجل'
+            : _keyboardLanguage == 'Arabic'
+                ? 'شسيبلاتنمك'
+                : 'asdfghjkl';
+    final bottom = _symbols
+        ? '*\"\':;!/?'
+        : _keyboardLanguage == 'Urdu'
+            ? 'زخچطبنم'
+            : _keyboardLanguage == 'Arabic'
+                ? 'ئءؤرلاىةوز'
+                : 'zxcvbnm';
     if (widget.emojiMode) {
       return Container(
         height: 224,
@@ -10108,19 +10146,25 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
       ),
       padding: const EdgeInsets.fromLTRB(5, 7, 5, 8),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Row(
+        Directionality(
+          textDirection: _keyboardTextDirection,
+          child: Row(
           children: top.split('').map((c) {
             final value = _shift && !_symbols ? c.toUpperCase() : c;
             return _mindoKey(value, onTap: () => _insertCustomText(value));
           }).toList(),
-        ),
-        Row(
+        )),
+        Directionality(
+          textDirection: _keyboardTextDirection,
+          child: Row(
           children: middle.split('').map((c) {
             final value = _shift && !_symbols ? c.toUpperCase() : c;
             return _mindoKey(value, onTap: () => _insertCustomText(value));
           }).toList(),
-        ),
-        Row(children: [
+        )),
+        Directionality(
+          textDirection: _keyboardTextDirection,
+          child: Row(children: [
           _mindoKey(
             '',
             flex: 14,
@@ -10139,7 +10183,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
             icon: Icons.backspace_rounded,
             onTap: _deleteCustomText,
           ),
-        ]),
+        ])),
         Row(children: [
           _mindoKey(
             _symbols ? 'ABC' : '?123',
@@ -10147,7 +10191,13 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
             special: true,
             onTap: () => setState(() => _symbols = !_symbols),
           ),
-          _mindoKey(',', flex: 8, onTap: () => _insertCustomText(',')),
+          _mindoKey(
+            _keyboardLanguage == 'English' ? 'EN' : _keyboardLanguage == 'Urdu' ? 'اردو' : 'عربي',
+            flex: 12,
+            special: true,
+            onTap: _cycleKeyboardLanguage,
+          ),
+          _mindoKey(',', flex: 7, onTap: () => _insertCustomText(',')),
           _mindoKey(
             '',
             flex: 10,
@@ -10312,6 +10362,8 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
                             controller: _controller,
                             focusNode: _inputFocus,
                             keyboardType: TextInputType.none,
+                            textDirection: _keyboardTextDirection,
+                            textAlign: _keyboardTextDirection == TextDirection.rtl ? TextAlign.right : TextAlign.left,
                             readOnly: true,
                             showCursor: true,
                             maxLines: 1,
@@ -10326,20 +10378,11 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
                         ),
                         IconButton(
                           onPressed: _sending ? null : _send,
-                          icon: _sending
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Color(0xFFFFE34D),
-                                  ),
-                                )
-                              : const Icon(
-                                  Icons.send_rounded,
-                                  color: Color(0xFFFFD400),
-                                  size: 29,
-                                ),
+                          icon: const Icon(
+                            Icons.send_rounded,
+                            color: Color(0xFFFFD400),
+                            size: 29,
+                          ),
                         ),
                       ]),
                     ),
