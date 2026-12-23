@@ -1336,7 +1336,8 @@ app.get("/api/rooms/:roomId/chat/messages", authMiddleware, async (req, res) => 
 app.post("/api/rooms/:roomId/chat/messages", authMiddleware, async (req, res) => {
   if (!pool) return res.status(503).json({ message: "Database is not configured" });
   const body = typeof req.body.body === "string" ? req.body.body.trim() : "";
-  if (!body || body.length > 500) return res.status(400).json({ message: "Room message must be between 1 and 500 characters" });
+  const wordCount = body ? body.split(/\s+/u).filter(Boolean).length : 0;
+  if (!body || wordCount > 160) return res.status(400).json({ message: "Room message must be between 1 and 160 words" });
   try {
     const membership = await pool.query(
       `SELECT 1 FROM room_presence WHERE room_id = $1 AND user_id = $2
