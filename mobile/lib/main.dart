@@ -9825,7 +9825,9 @@ class RoomChatSheet extends StatefulWidget {
   final String roomId;
   final VoidCallback? onMessageSent;
   final bool showComposer;
-  const RoomChatSheet({super.key, required this.token, required this.roomId, required this.showComposer, this.onMessageSent});
+  final bool emojiMode;
+  final VoidCallback onToggleEmoji;
+  const RoomChatSheet({super.key, required this.token, required this.roomId, required this.showComposer, required this.emojiMode, required this.onToggleEmoji, this.onMessageSent});
   @override
   State<RoomChatSheet> createState() => _RoomChatSheetState();
 }
@@ -9845,12 +9847,6 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
     super.initState();
     _load(initial: true);
     _poll = Timer.periodic(const Duration(seconds: 2), (_) => _load());
-  }
-
-  // Allows the room Chat control to refocus this exact input without
-  // accidentally requesting focus on an unrelated primary focus node.
-  void focusInput() {
-    if (mounted) _inputFocus.requestFocus();
   }
 
   @override
@@ -9901,10 +9897,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
       await api.sendRoomChatMessage(widget.token, widget.roomId, body);
       _controller.clear();
       await _load();
-      if (mounted) {
-        _inputFocus.requestFocus();
-        widget.onMessageSent?.call();
-      }
+      if (mounted) widget.onMessageSent?.call();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -9915,6 +9908,115 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
     } finally {
       if (mounted) setState(() => _sending = false);
     }
+  }
+
+  static const Color _mindoKeyboardBg = Color(0xFF211A35);
+  static const Color _mindoKeyboardKey = Color(0xFF382B4B);
+  static const Color _mindoKeyboardGold = Color(0xFFFFD15B);
+  bool _symbols = false;
+  bool _shift = true;
+  static const List<String> _emojiItems = [
+    '😀','😃','😄','😁','😆','😅','😂','🤣','😊','😇','🙂','🙃',
+    '😉','😍','🥰','😘','😗','😋','😎','🤩','🥳','😭','😢','😡',
+    '🤔','🤗','🤝','👏','👍','👎','🙏','❤️','💖','💕','🔥','🎉',
+    '🎁','🎤','🎧','👑','💎','🌹','✨','💯','🙌','💃','🕺','🤍',
+  ];
+
+  void _insertCustomText(String value) {
+    final old = _controller.value;
+    final start = old.selection.isValid ? old.selection.start : old.text.length;
+    final end = old.selection.isValid ? old.selection.end : old.text.length;
+    final candidate = old.text.replaceRange(start, end, value);
+    final trimmed = candidate.trim();
+    final count = trimmed.isEmpty ? 0 : trimmed.split(RegExp(r'\s+')).length;
+    if (count > 160) return;
+    _controller.value = TextEditingValue(
+      text: candidate,
+      selection: TextSelection.collapsed(offset: start + value.length),
+    );
+    if (mounted) setState(() {});
+  }
+
+  void _deleteCustomText() {
+    final old = _controller.value;
+    final start = old.selection.isValid ? old.selection.start : old.text.length;
+    final end = old.selection.isValid ? old.selection.end : old.text.length;
+    if (start == 0 && start == end) return;
+    final from = start == end ? start - 1 : start;
+    _controller.value = TextEditingValue(
+      text: old.text.replaceRange(from, end, ''),
+      selection: TextSelection.collapsed(offset: from),
+    );
+    if (mounted) setState(() {});
+  }
+
+  Widget _mindoKey(String label, {VoidCallback? onTap, int flex = 1, bool special = false}) {
+    return Expanded(
+      flex: flex,
+      child: Padding(
+        padding: const EdgeInsets.all(2),
+        child: Material(
+          color: special ? const Color(0xFF59401B) : _mindoKeyboardKey,
+          borderRadius: BorderRadius.circular(7),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(7),
+            onTap: onTap,
+            child: SizedBox(height: 38, child: Center(
+              child: Text(label, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600)),
+            )),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _mindoKeyboard() {
+    final top = _symbols ? '1234567890' : 'qwertyuiop';
+    final middle = _symbols ? '@#\$%&-+()' : 'asdfghjkl';
+    final bottom = _symbols ? '*\"\':;!/?' : 'zxcvbnm';
+    if (widget.emojiMode) {
+      return Container(
+        color: _mindoKeyboardBg,
+        height: 204,
+        padding: const EdgeInsets.fromLTRB(8, 5, 8, 7),
+        child: Column(children: [
+          Row(children: [
+            const Expanded(child: Text('MINDO EMOJI', style: TextStyle(color: _mindoKeyboardGold, fontWeight: FontWeight.w900, letterSpacing: 1))),
+            IconButton(onPressed: widget.onToggleEmoji, icon: const Icon(Icons.keyboard_alt_outlined, color: _mindoKeyboardGold)),
+          ]),
+          Expanded(child: GridView.builder(
+            padding: EdgeInsets.zero,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 8, mainAxisSpacing: 2, crossAxisSpacing: 2),
+            itemCount: _emojiItems.length,
+            itemBuilder: (_, i) => InkWell(
+              onTap: () => _insertCustomText(_emojiItems[i]),
+              child: Center(child: Text(_emojiItems[i], style: const TextStyle(fontSize: 23))),
+            ),
+          )),
+        ]),
+      );
+    }
+    return Container(
+      color: _mindoKeyboardBg,
+      padding: const EdgeInsets.fromLTRB(5, 5, 5, 7),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(children: top.split('').map((c) => _mindoKey(_shift && !_symbols ? c.toUpperCase() : c, onTap: () => _insertCustomText(_shift && !_symbols ? c.toUpperCase() : c))).toList()),
+        Row(children: middle.split('').map((c) => _mindoKey(_shift && !_symbols ? c.toUpperCase() : c, onTap: () => _insertCustomText(_shift && !_symbols ? c.toUpperCase() : c))).toList()),
+        Row(children: [
+          _mindoKey('⇧', flex: 13, special: true, onTap: () => setState(() => _shift = !_shift)),
+          ...bottom.split('').map((c) => _mindoKey(_shift && !_symbols ? c.toUpperCase() : c, onTap: () => _insertCustomText(_shift && !_symbols ? c.toUpperCase() : c))),
+          _mindoKey('⌫', flex: 13, special: true, onTap: _deleteCustomText),
+        ]),
+        Row(children: [
+          _mindoKey(_symbols ? 'ABC' : '?123', flex: 14, special: true, onTap: () => setState(() => _symbols = !_symbols)),
+          _mindoKey(',', flex: 8, onTap: () => _insertCustomText(',')),
+          _mindoKey('☺', flex: 10, special: true, onTap: widget.onToggleEmoji),
+          _mindoKey('MINDO', flex: 40, onTap: () => _insertCustomText(' ')),
+          _mindoKey('.', flex: 8, onTap: () => _insertCustomText('.')),
+          _mindoKey('↵', flex: 14, special: true, onTap: () => _insertCustomText(' ')),
+        ]),
+      ]),
+    );
   }
 
   Widget _level(String label, String? iconUrl, Color color) {
@@ -9997,56 +10099,50 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
                   ),
           ),
           if (widget.showComposer)
-            // This is the keyboard-attached accessory surface. Its peach
-            // background and rounded top edge visually continue into the
-            // Android keyboard below; the message field is inset inside it,
-            // not rendered as a separate floating room panel.
             Container(
-              height: 66,
               width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
               decoration: const BoxDecoration(
-                color: Color(0xFFFFE5B5),
-                borderRadius: BorderRadius.only(
-                  topLeft: Radius.circular(18),
-                  topRight: Radius.circular(18),
-                ),
+                color: _mindoKeyboardBg,
+                border: Border(top: BorderSide(color: _mindoKeyboardGold, width: 1.2)),
               ),
-              child: Container(
-                height: 52,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF211A35),
-                  borderRadius: BorderRadius.circular(26),
-                  border: Border.all(color: const Color(0xFFFFD15B), width: 1.5),
-                ),
-                child: Row(children: [
-                  const SizedBox(width: 13),
-                  Expanded(child: TextField(
-                    controller: _controller,
-                    focusNode: _inputFocus,
-                    autofocus: false,
-                    minLines: 1,
-                    maxLines: 1,
-                    textInputAction: TextInputAction.send,
-                    inputFormatters: const [_MindoRoomChatWordLimitFormatter(160)],
-                    onSubmitted: (_) => _send(),
-                    style: const TextStyle(color: Colors.white, fontSize: 14),
-                    decoration: const InputDecoration(
-                      hintText: 'Type a message...',
-                      hintStyle: TextStyle(color: Colors.white60),
-                      border: InputBorder.none,
-                      isDense: true,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 7, 10, 0),
+                  child: Container(
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF171225),
+                      borderRadius: BorderRadius.circular(25),
+                      border: Border.all(color: _mindoKeyboardGold, width: 1.5),
                     ),
-                  )),
-                  IconButton(
-                    onPressed: _sending ? null : _send,
-                    icon: _sending
-                      ? const SizedBox(width: 18, height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFFFD15B)))
-                      : const Icon(Icons.send_rounded, color: Color(0xFFFFD15B)),
+                    child: Row(children: [
+                      const SizedBox(width: 14),
+                      Expanded(child: TextField(
+                        controller: _controller,
+                        focusNode: _inputFocus,
+                        keyboardType: TextInputType.none,
+                        readOnly: true,
+                        showCursor: true,
+                        maxLines: 1,
+                        style: const TextStyle(color: Colors.white, fontSize: 14),
+                        decoration: const InputDecoration(
+                          hintText: 'Type a message...',
+                          hintStyle: TextStyle(color: Colors.white60),
+                          border: InputBorder.none,
+                          isDense: true,
+                        ),
+                      )),
+                      IconButton(
+                        onPressed: _sending ? null : _send,
+                        icon: _sending
+                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: _mindoKeyboardGold))
+                          : const Icon(Icons.send_rounded, color: _mindoKeyboardGold),
+                      ),
+                    ]),
                   ),
-                ]),
-              ),
+                ),
+                _mindoKeyboard(),
+              ]),
             ),
         ],
       ),
@@ -10083,6 +10179,7 @@ class _VoiceRoomScreenState
     extends State<VoiceRoomScreen> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final GlobalKey<_RoomChatSheetState> _roomChatKey = GlobalKey<_RoomChatSheetState>();
   bool _roomChatOpen = false;
+  bool _roomCustomEmojiOpen = false;
   bool _roomChatKeyboardWasVisible = false;
   Timer? _roomChatMetricsDebounce;
   bool _isRoomFollowed = false;
@@ -10652,52 +10749,18 @@ bool get _currentUserSeatIsMuted {
     _roomChatMetricsDebounce?.cancel();
     _roomChatKeyboardWasVisible = false;
     FocusManager.instance.primaryFocus?.unfocus();
-    if (mounted) setState(() => _roomChatOpen = false);
+    if (mounted) setState(() { _roomChatOpen = false; _roomCustomEmojiOpen = false; });
   }
 
-  // Track a fully opened keyboard before treating zero insets as a dismiss.
-  // Android reports intermediate zero-inset frames while the keyboard is
-  // opening; closing the composer on those frames caused the instant-close bug.
+  // The MINDO keyboard is an in-app Flutter panel. Native keyboard insets are
+  // intentionally ignored so Android/iOS IME animations cannot split the UI.
   @override
-  void didChangeMetrics() {
-    if (!mounted || !_roomChatOpen) return;
-    final inset = WidgetsBinding.instance.platformDispatcher.views.isNotEmpty
-        ? WidgetsBinding.instance.platformDispatcher.views.first.viewInsets.bottom /
-            WidgetsBinding.instance.platformDispatcher.views.first.devicePixelRatio
-        : 0.0;
-
-    if (inset > 0) {
-      _roomChatKeyboardWasVisible = true;
-      _roomChatMetricsDebounce?.cancel();
-      return;
-    }
-
-    // Ignore zero insets until the keyboard has actually appeared. Once it has,
-    // debounce the close until Android's keyboard-hide animation has settled.
-    if (!_roomChatKeyboardWasVisible) return;
-    _roomChatMetricsDebounce?.cancel();
-    _roomChatMetricsDebounce = Timer(const Duration(milliseconds: 280), () {
-      if (!mounted || !_roomChatOpen) return;
-      final currentInset = WidgetsBinding.instance.platformDispatcher.views.isNotEmpty
-          ? WidgetsBinding.instance.platformDispatcher.views.first.viewInsets.bottom /
-              WidgetsBinding.instance.platformDispatcher.views.first.devicePixelRatio
-          : 0.0;
-      if (currentInset <= 0 && _roomChatKeyboardWasVisible) {
-        _roomChatKeyboardWasVisible = false;
-        setState(() => _roomChatOpen = false);
-      }
-    });
-  }
+  void didChangeMetrics() {}
 
   void _openRoomChat() {
     _roomChatMetricsDebounce?.cancel();
     _roomChatKeyboardWasVisible = false;
-    if (!_roomChatOpen) setState(() => _roomChatOpen = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _roomChatOpen) {
-        _roomChatKey.currentState?.focusInput();
-      }
-    });
+    if (mounted) setState(() { _roomChatOpen = true; _roomCustomEmojiOpen = false; });
   }
 
 void _roomMessage(String message) {
@@ -11445,7 +11508,7 @@ Future<void> loadRoomMembers() async {
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        if (MediaQuery.of(context).viewInsets.bottom > 0 || _roomChatOpen) {
+        if (_roomChatOpen) {
           _closeRoomChatInput();
           return;
         }
@@ -12162,14 +12225,16 @@ child: Column(
                 Padding(
                   padding: EdgeInsets.fromLTRB(8, 3, 8, 0),
                   child: SizedBox(
-                    height: _roomChatOpen ? 154 : 104,
+                    height: _roomChatOpen ? 292 : 104,
                     child: RoomChatSheet(
                       key: _roomChatKey,
                       token: widget.token,
                       roomId: widget.roomId,
                       showComposer: _roomChatOpen,
+                      emojiMode: _roomCustomEmojiOpen,
+                      onToggleEmoji: () => setState(() => _roomCustomEmojiOpen = !_roomCustomEmojiOpen),
                       onMessageSent: () {
-                        // Keep the inline composer open after a successful send.
+                        // Keep the custom keyboard open after a successful send.
                       },
                     ),
                   ),
@@ -12180,7 +12245,7 @@ child: Column(
 
 // Keep the room controls completely out of the keyboard layout. The
 // transparent PNG artwork is shown only when the keyboard is dismissed.
-if (MediaQuery.of(context).viewInsets.bottom <= 0)
+if (!_roomChatOpen)
 SafeArea(
   top: false,
   minimum: const EdgeInsets.only(bottom: 4),
