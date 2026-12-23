@@ -9983,42 +9983,59 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
 
   @override
   Widget build(BuildContext context) {
-    // WhatsApp-style compact composer only; do not open a separate message panel.
+    // Room messages are rendered in the room itself; the composer remains
+    // the final child so it sits directly against the keyboard edge.
     return Material(
       color: Colors.transparent,
-      child: Container(
-        decoration: BoxDecoration(
-          color: const Color(0xFF211A35),
-          borderRadius: BorderRadius.circular(28),
-          border: Border.all(color: const Color(0xFFFFD15B), width: 1.5),
-        ),
-        child: Row(children: [
-          const SizedBox(width: 13),
-          Expanded(child: TextField(
-            controller: _controller,
-            focusNode: _inputFocus,
-            autofocus: false,
-            minLines: 1,
-            maxLines: 1,
-            textInputAction: TextInputAction.send,
-            inputFormatters: const [_MindoRoomChatWordLimitFormatter(160)],
-            onSubmitted: (_) => _send(),
-            style: const TextStyle(color: Colors.white, fontSize: 14),
-            decoration: const InputDecoration(
-              hintText: 'Type a message...',
-              hintStyle: TextStyle(color: Colors.white60),
-              border: InputBorder.none,
-              isDense: true,
-            ),
-          )),
-          IconButton(
-            onPressed: _sending ? null : _send,
-            icon: _sending
-              ? const SizedBox(width: 18, height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFFFD15B)))
-              : const Icon(Icons.send_rounded, color: Color(0xFFFFD15B)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Expanded(
+            child: _loading && _messages.isEmpty
+                ? const SizedBox.shrink()
+                : ListView.builder(
+                    controller: _scroll,
+                    padding: const EdgeInsets.fromLTRB(8, 3, 8, 5),
+                    itemCount: _messages.length,
+                    itemBuilder: (context, index) => _row(_messages[index]),
+                  ),
           ),
-        ]),
+          Container(
+            height: 54,
+            decoration: BoxDecoration(
+              color: const Color(0xFF211A35),
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(color: const Color(0xFFFFD15B), width: 1.5),
+            ),
+            child: Row(children: [
+              const SizedBox(width: 13),
+              Expanded(child: TextField(
+                controller: _controller,
+                focusNode: _inputFocus,
+                autofocus: false,
+                minLines: 1,
+                maxLines: 1,
+                textInputAction: TextInputAction.send,
+                inputFormatters: const [_MindoRoomChatWordLimitFormatter(160)],
+                onSubmitted: (_) => _send(),
+                style: const TextStyle(color: Colors.white, fontSize: 14),
+                decoration: const InputDecoration(
+                  hintText: 'Type a message...',
+                  hintStyle: TextStyle(color: Colors.white60),
+                  border: InputBorder.none,
+                  isDense: true,
+                ),
+              )),
+              IconButton(
+                onPressed: _sending ? null : _send,
+                icon: _sending
+                  ? const SizedBox(width: 18, height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFFFD15B)))
+                  : const Icon(Icons.send_rounded, color: Color(0xFFFFD15B)),
+              ),
+            ]),
+          ),
+        ],
       ),
     );
   }
@@ -12129,9 +12146,11 @@ child: Column(
                 ),
                 if (_roomChatOpen)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+                    // No bottom padding: composer touches the keyboard edge
+                    // while the transcript occupies a compact strip above it.
+                    padding: const EdgeInsets.fromLTRB(8, 3, 8, 0),
                     child: SizedBox(
-                      height: 54,
+                      height: 154,
                       child: RoomChatSheet(
                         key: _roomChatKey,
                         token: widget.token,
