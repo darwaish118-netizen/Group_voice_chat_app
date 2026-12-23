@@ -9799,6 +9799,27 @@ class _RoomGiftAnimationState extends State<RoomGiftAnimation> {
 }
 
 
+
+class _MindoRoomChatWordLimitFormatter extends TextInputFormatter {
+  final int maxWords;
+  const _MindoRoomChatWordLimitFormatter(this.maxWords);
+
+  int _wordCount(String value) {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return 0;
+    return trimmed.split(RegExp(r'\s+')).length;
+  }
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    if (_wordCount(newValue.text) <= maxWords) return newValue;
+    return oldValue;
+  }
+}
+
 class RoomChatSheet extends StatefulWidget {
   final String token;
   final String roomId;
@@ -9883,9 +9904,11 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
     try {
       await api.sendRoomChatMessage(widget.token, widget.roomId, body);
       _controller.clear();
-      _inputFocus.unfocus();
       await _load();
-      if (mounted) widget.onMessageSent?.call();
+      if (mounted) {
+        _inputFocus.requestFocus();
+        widget.onMessageSent?.call();
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -9978,6 +10001,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
             minLines: 1,
             maxLines: 1,
             textInputAction: TextInputAction.send,
+            inputFormatters: const [_MindoRoomChatWordLimitFormatter(160)],
             onSubmitted: (_) => _send(),
             style: const TextStyle(color: Colors.white, fontSize: 14),
             decoration: const InputDecoration(
@@ -12113,8 +12137,7 @@ child: Column(
                         token: widget.token,
                         roomId: widget.roomId,
                         onMessageSent: () {
-                          if (!mounted) return;
-                          _closeRoomChatInput();
+                          // Keep the inline composer open after a successful send.
                         },
                       ),
                     ),
