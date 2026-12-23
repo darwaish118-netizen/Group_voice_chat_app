@@ -9824,7 +9824,8 @@ class RoomChatSheet extends StatefulWidget {
   final String token;
   final String roomId;
   final VoidCallback? onMessageSent;
-  const RoomChatSheet({super.key, required this.token, required this.roomId, this.onMessageSent});
+  final bool showComposer;
+  const RoomChatSheet({super.key, required this.token, required this.roomId, required this.showComposer, this.onMessageSent});
   @override
   State<RoomChatSheet> createState() => _RoomChatSheetState();
 }
@@ -9843,11 +9844,6 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
   void initState() {
     super.initState();
     _load(initial: true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _inputFocus.requestFocus();
-      }
-    });
     _poll = Timer.periodic(const Duration(seconds: 2), (_) => _load());
   }
 
@@ -10000,41 +9996,43 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
                     itemBuilder: (context, index) => _row(_messages[index]),
                   ),
           ),
-          Container(
-            height: 54,
-            decoration: BoxDecoration(
-              color: const Color(0xFF211A35),
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: const Color(0xFFFFD15B), width: 1.5),
-            ),
-            child: Row(children: [
-              const SizedBox(width: 13),
-              Expanded(child: TextField(
-                controller: _controller,
-                focusNode: _inputFocus,
-                autofocus: false,
-                minLines: 1,
-                maxLines: 1,
-                textInputAction: TextInputAction.send,
-                inputFormatters: const [_MindoRoomChatWordLimitFormatter(160)],
-                onSubmitted: (_) => _send(),
-                style: const TextStyle(color: Colors.white, fontSize: 14),
-                decoration: const InputDecoration(
-                  hintText: 'Type a message...',
-                  hintStyle: TextStyle(color: Colors.white60),
-                  border: InputBorder.none,
-                  isDense: true,
-                ),
-              )),
-              IconButton(
-                onPressed: _sending ? null : _send,
-                icon: _sending
-                  ? const SizedBox(width: 18, height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFFFD15B)))
-                  : const Icon(Icons.send_rounded, color: Color(0xFFFFD15B)),
+          if (widget.showComposer)
+            Container(
+              height: 54,
+              margin: EdgeInsets.zero,
+              decoration: BoxDecoration(
+                color: const Color(0xFF211A35),
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: const Color(0xFFFFD15B), width: 1.5),
               ),
-            ]),
-          ),
+              child: Row(children: [
+                const SizedBox(width: 13),
+                Expanded(child: TextField(
+                  controller: _controller,
+                  focusNode: _inputFocus,
+                  autofocus: false,
+                  minLines: 1,
+                  maxLines: 1,
+                  textInputAction: TextInputAction.send,
+                  inputFormatters: const [_MindoRoomChatWordLimitFormatter(160)],
+                  onSubmitted: (_) => _send(),
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  decoration: const InputDecoration(
+                    hintText: 'Type a message...',
+                    hintStyle: TextStyle(color: Colors.white60),
+                    border: InputBorder.none,
+                    isDense: true,
+                  ),
+                )),
+                IconButton(
+                  onPressed: _sending ? null : _send,
+                  icon: _sending
+                    ? const SizedBox(width: 18, height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFFFD15B)))
+                    : const Icon(Icons.send_rounded, color: Color(0xFFFFD15B)),
+                ),
+              ]),
+            ),
         ],
       ),
     );
@@ -12144,23 +12142,23 @@ child: Column(
               },
             ),
                 ),
-                if (_roomChatOpen)
-                  Padding(
-                    // No bottom padding: composer touches the keyboard edge
-                    // while the transcript occupies a compact strip above it.
-                    padding: const EdgeInsets.fromLTRB(8, 3, 8, 0),
-                    child: SizedBox(
-                      height: 154,
-                      child: RoomChatSheet(
-                        key: _roomChatKey,
-                        token: widget.token,
-                        roomId: widget.roomId,
-                        onMessageSent: () {
-                          // Keep the inline composer open after a successful send.
-                        },
-                      ),
+                // Keep the public room transcript mounted even when the keyboard
+                // and composer are dismissed. Only the composer visibility changes.
+                Padding(
+                  padding: EdgeInsets.fromLTRB(8, 3, 8, 0),
+                  child: SizedBox(
+                    height: _roomChatOpen ? 154 : 104,
+                    child: RoomChatSheet(
+                      key: _roomChatKey,
+                      token: widget.token,
+                      roomId: widget.roomId,
+                      showComposer: _roomChatOpen,
+                      onMessageSent: () {
+                        // Keep the inline composer open after a successful send.
+                      },
                     ),
                   ),
+                ),
               ],
             ),
           ),
