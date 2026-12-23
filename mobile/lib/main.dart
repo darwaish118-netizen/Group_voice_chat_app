@@ -9910,9 +9910,9 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
     }
   }
 
-  static const Color _mindoKeyboardBg = Color(0xFF211A35);
-  static const Color _mindoKeyboardKey = Color(0xFF382B4B);
-  static const Color _mindoKeyboardGold = Color(0xFFFFD15B);
+  static const Color _mindoKeyboardBg = Color(0xFF10051F);
+  static const Color _mindoKeyboardKey = Color(0xFF180B2C);
+  static const Color _mindoKeyboardGold = Color(0xFFFFD400);
   bool _symbols = false;
   bool _shift = true;
   static const List<String> _emojiItems = [
@@ -9950,20 +9950,91 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
     if (mounted) setState(() {});
   }
 
-  Widget _mindoKey(String label, {VoidCallback? onTap, int flex = 1, bool special = false}) {
+  Widget _mindoKey(
+    String label, {
+    VoidCallback? onTap,
+    int flex = 1,
+    bool special = false,
+    IconData? icon,
+    bool brand = false,
+  }) {
     return Expanded(
       flex: flex,
       child: Padding(
-        padding: const EdgeInsets.all(2),
-        child: Material(
-          color: special ? const Color(0xFF59401B) : _mindoKeyboardKey,
-          borderRadius: BorderRadius.circular(7),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(7),
-            onTap: onTap,
-            child: SizedBox(height: 38, child: Center(
-              child: Text(label, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600)),
-            )),
+        padding: const EdgeInsets.all(2.5),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(13),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color(0xFFFF36D2),
+                Color(0xFF4B7BFF),
+                Color(0xFF00F0A8),
+                Color(0xFFFFD43B),
+              ],
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFFFF22D3).withOpacity(.20),
+                blurRadius: 8,
+                spreadRadius: .4,
+              ),
+              BoxShadow(
+                color: const Color(0xFF00C8FF).withOpacity(.12),
+                blurRadius: 12,
+                spreadRadius: .5,
+              ),
+            ],
+          ),
+          padding: const EdgeInsets.all(2),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(11),
+            child: Ink(
+              decoration: BoxDecoration(
+                color: brand ? const Color(0xFF210B36) : _mindoKeyboardKey,
+                borderRadius: BorderRadius.circular(11),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: brand
+                      ? const [Color(0xFF2C0A3F), Color(0xFF120923)]
+                      : const [Color(0xFF21102F), Color(0xFF10091D)],
+                ),
+              ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(11),
+                onTap: onTap,
+                child: SizedBox(
+                  height: 45,
+                  child: Center(
+                    child: icon != null
+                        ? Icon(
+                            icon,
+                            color: special ? const Color(0xFFFFE34D) : Colors.white,
+                            size: 25,
+                          )
+                        : Text(
+                            label,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.clip,
+                            style: TextStyle(
+                              color: brand ? Colors.white : Colors.white,
+                              fontSize: brand ? 17 : 18,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: brand ? .7 : 0,
+                              shadows: const [
+                                Shadow(color: Color(0xFFFF28D7), blurRadius: 5),
+                              ],
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -9974,46 +10045,132 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
     final top = _symbols ? '1234567890' : 'qwertyuiop';
     final middle = _symbols ? '@#\$%&-+()' : 'asdfghjkl';
     final bottom = _symbols ? '*\"\':;!/?' : 'zxcvbnm';
+
     if (widget.emojiMode) {
       return Container(
-        color: _mindoKeyboardBg,
-        height: 204,
-        padding: const EdgeInsets.fromLTRB(8, 5, 8, 7),
+        height: 224,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF160625), Color(0xFF090D2A), Color(0xFF21072E)],
+          ),
+        ),
+        padding: const EdgeInsets.fromLTRB(8, 7, 8, 9),
         child: Column(children: [
           Row(children: [
-            const Expanded(child: Text('MINDO EMOJI', style: TextStyle(color: _mindoKeyboardGold, fontWeight: FontWeight.w900, letterSpacing: 1))),
-            IconButton(onPressed: widget.onToggleEmoji, icon: const Icon(Icons.keyboard_alt_outlined, color: _mindoKeyboardGold)),
-          ]),
-          Expanded(child: GridView.builder(
-            padding: EdgeInsets.zero,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 8, mainAxisSpacing: 2, crossAxisSpacing: 2),
-            itemCount: _emojiItems.length,
-            itemBuilder: (_, i) => InkWell(
-              onTap: () => _insertCustomText(_emojiItems[i]),
-              child: Center(child: Text(_emojiItems[i], style: const TextStyle(fontSize: 23))),
+            const Expanded(
+              child: Text(
+                'MINDO EMOJI',
+                style: TextStyle(
+                  color: Color(0xFFFFE34D),
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.2,
+                ),
+              ),
             ),
-          )),
+            IconButton(
+              onPressed: widget.onToggleEmoji,
+              icon: const Icon(Icons.keyboard_alt_rounded, color: Color(0xFFFFE34D)),
+            ),
+          ]),
+          Expanded(
+            child: GridView.builder(
+              padding: EdgeInsets.zero,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 8,
+                mainAxisSpacing: 3,
+                crossAxisSpacing: 3,
+              ),
+              itemCount: _emojiItems.length,
+              itemBuilder: (_, i) => InkWell(
+                onTap: () => _insertCustomText(_emojiItems[i]),
+                child: Center(
+                  child: Text(_emojiItems[i], style: const TextStyle(fontSize: 23)),
+                ),
+              ),
+            ),
+          ),
         ]),
       );
     }
+
     return Container(
-      color: _mindoKeyboardBg,
-      padding: const EdgeInsets.fromLTRB(5, 5, 5, 7),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF21051F),
+            Color(0xFF10072C),
+            Color(0xFF071A3B),
+            Color(0xFF18052A),
+          ],
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(5, 7, 5, 8),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Row(children: top.split('').map((c) => _mindoKey(_shift && !_symbols ? c.toUpperCase() : c, onTap: () => _insertCustomText(_shift && !_symbols ? c.toUpperCase() : c))).toList()),
-        Row(children: middle.split('').map((c) => _mindoKey(_shift && !_symbols ? c.toUpperCase() : c, onTap: () => _insertCustomText(_shift && !_symbols ? c.toUpperCase() : c))).toList()),
+        Row(
+          children: top.split('').map((c) {
+            final value = _shift && !_symbols ? c.toUpperCase() : c;
+            return _mindoKey(value, onTap: () => _insertCustomText(value));
+          }).toList(),
+        ),
+        Row(
+          children: middle.split('').map((c) {
+            final value = _shift && !_symbols ? c.toUpperCase() : c;
+            return _mindoKey(value, onTap: () => _insertCustomText(value));
+          }).toList(),
+        ),
         Row(children: [
-          _mindoKey('⇧', flex: 13, special: true, onTap: () => setState(() => _shift = !_shift)),
-          ...bottom.split('').map((c) => _mindoKey(_shift && !_symbols ? c.toUpperCase() : c, onTap: () => _insertCustomText(_shift && !_symbols ? c.toUpperCase() : c))),
-          _mindoKey('⌫', flex: 13, special: true, onTap: _deleteCustomText),
+          _mindoKey(
+            '',
+            flex: 14,
+            special: true,
+            icon: Icons.arrow_upward_rounded,
+            onTap: () => setState(() => _shift = !_shift),
+          ),
+          ...bottom.split('').map((c) {
+            final value = _shift && !_symbols ? c.toUpperCase() : c;
+            return _mindoKey(value, flex: 9, onTap: () => _insertCustomText(value));
+          }),
+          _mindoKey(
+            '',
+            flex: 14,
+            special: true,
+            icon: Icons.backspace_rounded,
+            onTap: _deleteCustomText,
+          ),
         ]),
         Row(children: [
-          _mindoKey(_symbols ? 'ABC' : '?123', flex: 14, special: true, onTap: () => setState(() => _symbols = !_symbols)),
+          _mindoKey(
+            _symbols ? 'ABC' : '?123',
+            flex: 16,
+            special: true,
+            onTap: () => setState(() => _symbols = !_symbols),
+          ),
           _mindoKey(',', flex: 8, onTap: () => _insertCustomText(',')),
-          _mindoKey('☺', flex: 10, special: true, onTap: widget.onToggleEmoji),
-          _mindoKey('MINDO', flex: 40, onTap: () => _insertCustomText(' ')),
+          _mindoKey(
+            '',
+            flex: 10,
+            special: true,
+            icon: Icons.emoji_emotions_rounded,
+            onTap: widget.onToggleEmoji,
+          ),
+          _mindoKey(
+            '👑 MINDO 👑',
+            flex: 42,
+            brand: true,
+            onTap: () => _insertCustomText(' '),
+          ),
           _mindoKey('.', flex: 8, onTap: () => _insertCustomText('.')),
-          _mindoKey('↵', flex: 14, special: true, onTap: () => _insertCustomText(' ')),
+          _mindoKey(
+            '',
+            flex: 16,
+            special: true,
+            icon: Icons.keyboard_return_rounded,
+            onTap: () => _insertCustomText(' '),
+          ),
         ]),
       ]),
     );
@@ -10102,43 +10259,92 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
             Container(
               width: double.infinity,
               decoration: const BoxDecoration(
-                color: _mindoKeyboardBg,
-                border: Border(top: BorderSide(color: _mindoKeyboardGold, width: 1.2)),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF21051F),
+                    Color(0xFF10072C),
+                    Color(0xFF071A3B),
+                    Color(0xFF18052A),
+                  ],
+                ),
               ),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 7, 10, 0),
+                  padding: const EdgeInsets.fromLTRB(12, 9, 12, 7),
                   child: Container(
-                    height: 48,
+                    height: 56,
                     decoration: BoxDecoration(
-                      color: const Color(0xFF171225),
-                      borderRadius: BorderRadius.circular(25),
-                      border: Border.all(color: _mindoKeyboardGold, width: 1.5),
-                    ),
-                    child: Row(children: [
-                      const SizedBox(width: 14),
-                      Expanded(child: TextField(
-                        controller: _controller,
-                        focusNode: _inputFocus,
-                        keyboardType: TextInputType.none,
-                        readOnly: true,
-                        showCursor: true,
-                        maxLines: 1,
-                        style: const TextStyle(color: Colors.white, fontSize: 14),
-                        decoration: const InputDecoration(
-                          hintText: 'Type a message...',
-                          hintStyle: TextStyle(color: Colors.white60),
-                          border: InputBorder.none,
-                          isDense: true,
-                        ),
-                      )),
-                      IconButton(
-                        onPressed: _sending ? null : _send,
-                        icon: _sending
-                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: _mindoKeyboardGold))
-                          : const Icon(Icons.send_rounded, color: _mindoKeyboardGold),
+                      borderRadius: BorderRadius.circular(30),
+                      gradient: const LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [
+                          Color(0xFFFF2CCB),
+                          Color(0xFF5D5BFF),
+                          Color(0xFF00E6C2),
+                          Color(0xFFFFD52E),
+                          Color(0xFFFF2CCB),
+                        ],
                       ),
-                    ]),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFFFF28D7).withOpacity(.30),
+                          blurRadius: 14,
+                          spreadRadius: 1,
+                        ),
+                        BoxShadow(
+                          color: const Color(0xFF00C8FF).withOpacity(.18),
+                          blurRadius: 18,
+                          spreadRadius: 1,
+                        ),
+                      ],
+                    ),
+                    padding: const EdgeInsets.all(2.5),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF10091F),
+                        borderRadius: BorderRadius.circular(27),
+                      ),
+                      child: Row(children: [
+                        const SizedBox(width: 17),
+                        Expanded(
+                          child: TextField(
+                            controller: _controller,
+                            focusNode: _inputFocus,
+                            keyboardType: TextInputType.none,
+                            readOnly: true,
+                            showCursor: true,
+                            maxLines: 1,
+                            style: const TextStyle(color: Colors.white, fontSize: 16),
+                            decoration: const InputDecoration(
+                              hintText: 'Type a message...',
+                              hintStyle: TextStyle(color: Colors.white70),
+                              border: InputBorder.none,
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: _sending ? null : _send,
+                          icon: _sending
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Color(0xFFFFE34D),
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.send_rounded,
+                                  color: Color(0xFFFFD400),
+                                  size: 29,
+                                ),
+                        ),
+                      ]),
+                    ),
                   ),
                 ),
                 _mindoKeyboard(),
