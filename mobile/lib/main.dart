@@ -10029,6 +10029,8 @@ class _VoiceRoomScreenState
     extends State<VoiceRoomScreen> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final GlobalKey<_RoomChatSheetState> _roomChatKey = GlobalKey<_RoomChatSheetState>();
   bool _roomChatOpen = false;
+  bool _roomChatKeyboardWasVisible = false;
+  Timer? _roomChatMetricsDebounce;
   bool _isRoomFollowed = false;
   bool _roomFollowLoading = false;
   bool microphoneOn = false;
@@ -10549,6 +10551,7 @@ class _VoiceRoomScreenState
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _roomChatMetricsDebounce?.cancel();
     WakelockPlus.disable();
     _voiceWaveController.dispose();
     _presenceHeartbeat?.cancel();
@@ -10592,22 +10595,49 @@ bool get _currentUserSeatIsMuted {
 
   void _closeRoomChatInput() {
     if (!_roomChatOpen) return;
+    _roomChatMetricsDebounce?.cancel();
+    _roomChatKeyboardWasVisible = false;
     FocusManager.instance.primaryFocus?.unfocus();
     if (mounted) setState(() => _roomChatOpen = false);
   }
 
-  // Close the inline composer whenever Android dismisses the keyboard.
+  // Track a fully opened keyboard before treating zero insets as a dismiss.
+  // Android reports intermediate zero-inset frames while the keyboard is
+  // opening; closing the composer on those frames caused the instant-close bug.
   @override
   void didChangeMetrics() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted || !_roomChatOpen) return;
+    final inset = WidgetsBinding.instance.platformDispatcher.views.isNotEmpty
+        ? WidgetsBinding.instance.platformDispatcher.views.first.viewInsets.bottom /
+            WidgetsBinding.instance.platformDispatcher.views.first.devicePixelRatio
+        : 0.0;
+
+    if (inset > 0) {
+      _roomChatKeyboardWasVisible = true;
+      _roomChatMetricsDebounce?.cancel();
+      return;
+    }
+
+    // Ignore zero insets until the keyboard has actually appeared. Once it has,
+    // debounce the close until Android's keyboard-hide animation has settled.
+    if (!_roomChatKeyboardWasVisible) return;
+    _roomChatMetricsDebounce?.cancel();
+    _roomChatMetricsDebounce = Timer(const Duration(milliseconds: 280), () {
       if (!mounted || !_roomChatOpen) return;
-      if (MediaQuery.of(context).viewInsets.bottom <= 0) {
+      final currentInset = WidgetsBinding.instance.platformDispatcher.views.isNotEmpty
+          ? WidgetsBinding.instance.platformDispatcher.views.first.viewInsets.bottom /
+              WidgetsBinding.instance.platformDispatcher.views.first.devicePixelRatio
+          : 0.0;
+      if (currentInset <= 0 && _roomChatKeyboardWasVisible) {
+        _roomChatKeyboardWasVisible = false;
         setState(() => _roomChatOpen = false);
       }
     });
   }
 
   void _openRoomChat() {
+    _roomChatMetricsDebounce?.cancel();
+    _roomChatKeyboardWasVisible = false;
     if (!_roomChatOpen) setState(() => _roomChatOpen = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _roomChatOpen) {
