@@ -12477,23 +12477,42 @@ child: Column(
                 ),
                 // Keep the public room transcript mounted even when the keyboard
                 // and composer are dismissed. Only the composer visibility changes.
-                Padding(
-                  padding: EdgeInsets.fromLTRB(8, 3, 8, 0),
-                  child: SizedBox(
-                    height: _roomChatOpen ? 292 : 104,
-                    child: RoomChatSheet(
-                      key: _roomChatKey,
-                      token: widget.token,
-                      roomId: widget.roomId,
-                      showComposer: _roomChatOpen,
-                      emojiMode: _roomCustomEmojiOpen,
-                      onToggleEmoji: () => setState(() => _roomCustomEmojiOpen = !_roomCustomEmojiOpen),
-                      onMessageSent: () {
-                        // Keep the custom keyboard open after a successful send.
-                      },
+                if (_roomChatOpen)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 3, 8, 0),
+                    child: SizedBox(
+                      height: 292,
+                      child: RoomChatSheet(
+                        key: _roomChatKey,
+                        token: widget.token,
+                        roomId: widget.roomId,
+                        showComposer: true,
+                        emojiMode: _roomCustomEmojiOpen,
+                        onToggleEmoji: () => setState(() => _roomCustomEmojiOpen = !_roomCustomEmojiOpen),
+                        onMessageSent: () {
+                          // Keep the custom keyboard open after a successful send.
+                        },
+                      ),
+                    ),
+                  )
+                else
+                  Expanded(
+                    flex: 2,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 3, 8, 0),
+                      child: RoomChatSheet(
+                        key: _roomChatKey,
+                        token: widget.token,
+                        roomId: widget.roomId,
+                        showComposer: false,
+                        emojiMode: false,
+                        onToggleEmoji: () => setState(() => _roomCustomEmojiOpen = !_roomCustomEmojiOpen),
+                        onMessageSent: () {
+                          // Keep the custom keyboard open after a successful send.
+                        },
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
           ),
