@@ -10467,6 +10467,40 @@ class _VoiceRoomScreenState
   List<String> _roomEmojis = ['😀','😍','😂','🥰','😎','😭','😘','🤗','👏','❤️','🔥','👍','🎉','🥳','😜','💖'];
   bool _loadingSeatRequests = false;
 
+  // Theme UI prototype state. Remote catalog, coin billing, moderation and
+  // Cloudflare R2 upload are intentionally not simulated in the client.
+  int _selectedMindoTheme = 0;
+  File? _selectedCustomRoomTheme;
+  final List<File> _myUploadedThemeDrafts = <File>[];
+
+  Future<void> _openRoomThemeScreen() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => MindoRoomThemeScreen(
+          selectedMindoTheme: _selectedMindoTheme,
+          customThemeDrafts: List<File>.from(_myUploadedThemeDrafts),
+          onApplyMindoTheme: (index) {
+            setState(() {
+              _selectedMindoTheme = index;
+              _selectedCustomRoomTheme = null;
+            });
+          },
+          onAddCustomDraft: (file) {
+            setState(() {
+              _myUploadedThemeDrafts.insert(0, file);
+              _selectedCustomRoomTheme = file;
+            });
+          },
+          onApplyCustomTheme: (file) {
+            setState(() {
+              _selectedCustomRoomTheme = file;
+            });
+          },
+        ),
+      ),
+    );
+  }
+
   Future<void> _loadRoomTotalCoins() async {
     try {
       final result = await api.getRoomDailyCoins(widget.token, widget.roomId);
@@ -11770,8 +11804,22 @@ Future<void> loadRoomMembers() async {
           // including the header, trophy/members controls and bottom controls.
           // Keep the room UI transparent so the selected room/theme
           // background remains visible behind seats, chat and bottom controls.
-          const Positioned.fill(
-            child: ColoredBox(color: Colors.transparent),
+          Positioned.fill(
+            child: _selectedCustomRoomTheme != null
+                ? Image.file(
+                    _selectedCustomRoomTheme!,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) =>
+                        const ColoredBox(color: Colors.transparent),
+                  )
+                : DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: _selectedMindoTheme == 0
+                          ? null
+                          : _mindoThemeGradients[_selectedMindoTheme % _mindoThemeGradients.length],
+                      color: _selectedMindoTheme == 0 ? Colors.transparent : null,
+                    ),
+                  ),
           ),
           Scaffold(
       resizeToAvoidBottomInset: true,
@@ -12746,9 +12794,7 @@ SafeArea(
                       }),
                       (icon: Icons.layers_rounded, title: 'Theme', onTap: () {
                         Navigator.pop(sheetContext);
-                        ScaffoldMessenger.of(this.context).showSnackBar(
-                          const SnackBar(content: Text('Room Theme selection will be connected here.')),
-                        );
+                        _openRoomThemeScreen();
                       }),
                       (icon: Icons.groups_rounded, title: 'Admin', onTap: () {
                         Navigator.pop(sheetContext);
@@ -13931,6 +13977,449 @@ class _MindoVipDetailsScreenState extends State<MindoVipDetailsScreen> {
 // ROOM MEMBERS SCREEN
 // Shows the currently occupied seats using the existing members API.
 // ============================================================
+
+
+const List<LinearGradient> _mindoThemeGradients = <LinearGradient>[
+  LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color(0xFF02040C), Color(0xFF071A2B), Color(0xFF02040C)],
+  ),
+  LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF19052E), Color(0xFF4B126B), Color(0xFF090514)],
+  ),
+  LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color(0xFF071A36), Color(0xFF174A68), Color(0xFF050A18)],
+  ),
+  LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF301006), Color(0xFF8A4211), Color(0xFF160707)],
+  ),
+];
+
+class MindoRoomThemeScreen extends StatefulWidget {
+  final int selectedMindoTheme;
+  final List<File> customThemeDrafts;
+  final ValueChanged<int> onApplyMindoTheme;
+  final ValueChanged<File> onAddCustomDraft;
+  final ValueChanged<File> onApplyCustomTheme;
+
+  const MindoRoomThemeScreen({
+    super.key,
+    required this.selectedMindoTheme,
+    required this.customThemeDrafts,
+    required this.onApplyMindoTheme,
+    required this.onAddCustomDraft,
+    required this.onApplyCustomTheme,
+  });
+
+  @override
+  State<MindoRoomThemeScreen> createState() => _MindoRoomThemeScreenState();
+}
+
+class _MindoRoomThemeScreenState extends State<MindoRoomThemeScreen> {
+  late int _selectedMindoTheme;
+  late List<File> _drafts;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedMindoTheme = widget.selectedMindoTheme;
+    _drafts = List<File>.from(widget.customThemeDrafts);
+  }
+
+  Future<void> _openCustomize() async {
+    final file = await Navigator.of(context).push<File>(
+      MaterialPageRoute(builder: (_) => const MindoCustomizeThemeScreen()),
+    );
+    if (file == null || !mounted) return;
+    setState(() => _drafts.insert(0, file));
+    widget.onAddCustomDraft(file);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Image selected as a local preview. Server upload/review is not connected yet.'),
+      ),
+    );
+  }
+
+  Widget _themeCard({
+    required Widget preview,
+    required String title,
+    required String status,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: selected ? const Color(0xFF75F52B) : const Color(0xFFB64BEA),
+            width: selected ? 3 : 1.3,
+          ),
+          boxShadow: selected
+              ? const [BoxShadow(color: Color(0x6639E927), blurRadius: 12)]
+              : const [],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(15),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              preview,
+              Align(
+                alignment: Alignment.bottomLeft,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+                  color: Colors.black.withOpacity(.58),
+                  child: Text(
+                    '$title  •  $status',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFFFFD84D),
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ),
+              if (selected)
+                const Positioned(
+                  right: 8,
+                  top: 8,
+                  child: CircleAvatar(
+                    radius: 13,
+                    backgroundColor: Color(0xFF67F02B),
+                    child: Icon(Icons.check, color: Colors.black, size: 18),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const titles = ['Neon Night', 'Royal Purple', 'Ocean Blue', 'Golden Palace'];
+    return Scaffold(
+      backgroundColor: const Color(0xFF090410),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF100719),
+        foregroundColor: Colors.white,
+        title: const Text('Theme', style: TextStyle(fontWeight: FontWeight.bold)),
+        centerTitle: true,
+        actions: [
+          IconButton(
+            tooltip: 'Customize theme',
+            onPressed: _openCustomize,
+            icon: const Icon(Icons.add_circle_outline, color: Color(0xFFFFD36A), size: 30),
+          ),
+          const SizedBox(width: 7),
+        ],
+      ),
+      body: Column(
+        children: [
+          const SizedBox(height: 14),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Container(
+              padding: const EdgeInsets.all(5),
+              decoration: BoxDecoration(
+                color: const Color(0xFF24132F),
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: const Color(0xFF75418C)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _categoryTab(
+                      'MINDO Theme',
+                      _selectedMindoTheme >= 0 && _drafts.isEmpty,
+                      () => setState(() {}),
+                    ),
+                  ),
+                  Expanded(
+                    child: _categoryTab(
+                      'My Theme',
+                      false,
+                      () => _showMyThemes = true,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: _showMyThemes
+                ? _buildMyThemes()
+                : _buildMindoThemes(titles),
+          ),
+        ],
+      ),
+    );
+  }
+
+  bool _showMyThemes = false;
+
+  Widget _categoryTab(String label, bool selected, VoidCallback onTap) {
+    final active = label == 'MINDO Theme' ? !_showMyThemes : _showMyThemes;
+    return InkWell(
+      onTap: () => setState(() => _showMyThemes = label == 'My Theme'),
+      borderRadius: BorderRadius.circular(24),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          color: active ? const Color(0xFF641A87) : Colors.transparent,
+          borderRadius: BorderRadius.circular(24),
+          border: active ? Border.all(color: const Color(0xFFDF67FF), width: 1.5) : null,
+          boxShadow: active
+              ? const [BoxShadow(color: Color(0x886F20A0), blurRadius: 10)]
+              : const [],
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: TextStyle(
+            color: active ? Colors.white : Colors.white70,
+            fontWeight: FontWeight.bold,
+            fontSize: 13,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMindoThemes(List<String> titles) {
+    return GridView.builder(
+      padding: const EdgeInsets.fromLTRB(15, 20, 15, 24),
+      itemCount: _mindoThemeGradients.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 12,
+        mainAxisSpacing: 14,
+        childAspectRatio: .72,
+      ),
+      itemBuilder: (context, index) {
+        final isSelected = _selectedMindoTheme == index;
+        return _themeCard(
+          preview: DecoratedBox(
+            decoration: BoxDecoration(gradient: _mindoThemeGradients[index]),
+            child: Center(
+              child: Icon(
+                [Icons.nightlight_round, Icons.diamond, Icons.water, Icons.auto_awesome][index],
+                color: const Color(0xFFFFD36A),
+                size: 54,
+              ),
+            ),
+          ),
+          title: titles[index],
+          status: index == 0 ? 'Free' : 'Free preview',
+          selected: isSelected,
+          onTap: () {
+            setState(() => _selectedMindoTheme = index);
+            widget.onApplyMindoTheme(index);
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('${titles[index]} applied to this room preview.')),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildMyThemes() {
+    if (_drafts.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: const [
+              Icon(Icons.wallpaper_outlined, color: Color(0xFFB96CEB), size: 62),
+              SizedBox(height: 14),
+              Text('No personal themes yet', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
+              SizedBox(height: 7),
+              Text('Tap + to choose an image for your theme.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60)),
+            ],
+          ),
+        ),
+      );
+    }
+    return GridView.builder(
+      padding: const EdgeInsets.all(15),
+      itemCount: _drafts.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 12,
+        mainAxisSpacing: 14,
+        childAspectRatio: .72,
+      ),
+      itemBuilder: (context, index) {
+        final file = _drafts[index];
+        return _themeCard(
+          preview: Image.file(file, fit: BoxFit.cover),
+          title: 'My Theme ${index + 1}',
+          status: 'Local preview',
+          selected: false,
+          onTap: () {
+            widget.onApplyCustomTheme(file);
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Selected for this room preview.')),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class MindoCustomizeThemeScreen extends StatefulWidget {
+  const MindoCustomizeThemeScreen({super.key});
+
+  @override
+  State<MindoCustomizeThemeScreen> createState() => _MindoCustomizeThemeScreenState();
+}
+
+class _MindoCustomizeThemeScreenState extends State<MindoCustomizeThemeScreen> {
+  File? _image;
+  int _validityDays = 15;
+
+  Future<void> _chooseImage() async {
+    final picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 90,
+    );
+    if (picked != null && mounted) setState(() => _image = File(picked.path));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF0B0612),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF100719),
+        foregroundColor: Colors.white,
+        title: const Text('Customize theme'),
+        centerTitle: true,
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 30),
+        children: [
+          InkWell(
+            onTap: _chooseImage,
+            borderRadius: BorderRadius.circular(22),
+            child: Container(
+              height: 270,
+              decoration: BoxDecoration(
+                color: const Color(0xFF1A1025),
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: const Color(0xFFB75CE8), width: 1.5),
+              ),
+              child: _image == null
+                  ? const Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.add_a_photo_outlined, color: Color(0xFFE5A4FF), size: 54),
+                        SizedBox(height: 12),
+                        Text('Choose your theme', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
+                        SizedBox(height: 6),
+                        Text('Tap to select an image', style: TextStyle(color: Colors.white60)),
+                      ],
+                    )
+                  : ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: Image.file(_image!, fit: BoxFit.cover),
+                    ),
+            ),
+          ),
+          const SizedBox(height: 26),
+          const Text('Validity period', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+          const SizedBox(height: 10),
+          _validityOption(15, '15 days', '9,500'),
+          _validityOption(30, '30 days', '17,500'),
+          _validityOption(0, 'Forever', '900,000'),
+          const SizedBox(height: 14),
+          const Text(
+            '*Validity starts after approval. Coin deduction and approval will be enabled when the server service is connected.',
+            style: TextStyle(color: Color(0xFFFF829B), fontSize: 12),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 18),
+          SizedBox(
+            height: 52,
+            child: ElevatedButton(
+              onPressed: _image == null
+                  ? null
+                  : () => Navigator.of(context).pop(_image),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF7B20A7),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(28),
+                  side: const BorderSide(color: Color(0xFFFFD36A), width: 1.4),
+                ),
+              ),
+              child: const Text('Add Theme Preview', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            ),
+          ),
+          const SizedBox(height: 28),
+          const Text('How to upload theme', style: TextStyle(color: Color(0xFFFFD36A), fontSize: 18, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
+          const SizedBox(height: 18),
+          _guide(Icons.image_outlined, 'Choose Image', 'Select the room background image from your gallery.'),
+          _guide(Icons.cloud_upload_outlined, 'Upload Image', 'The selected image is currently a local preview. R2 upload is not connected yet.'),
+          _guide(Icons.hourglass_top_rounded, 'Review in progress', 'Admin review workflow will be connected through the server.'),
+          _guide(Icons.verified_outlined, 'Review Status', 'Approved themes will become available for use after backend integration.'),
+        ],
+      ),
+    );
+  }
+
+  Widget _validityOption(int days, String label, String coins) {
+    return RadioListTile<int>(
+      value: days,
+      groupValue: _validityDays,
+      onChanged: (value) => setState(() => _validityDays = value ?? 15),
+      activeColor: const Color(0xFFD96AFF),
+      title: Text(label, style: const TextStyle(color: Colors.white)),
+      subtitle: Text('$coins coins', style: const TextStyle(color: Colors.white54, fontSize: 12)),
+      contentPadding: EdgeInsets.zero,
+    );
+  }
+
+  Widget _guide(IconData icon, String title, String description) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: const Color(0xFFFFD36A), size: 34),
+          const SizedBox(width: 15),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+                const SizedBox(height: 5),
+                Text(description, style: const TextStyle(color: Colors.white60, height: 1.35)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class RoomMembersScreen extends StatefulWidget {
   final String token;
