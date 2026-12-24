@@ -10465,12 +10465,6 @@ class VoiceRoomScreen
 
 class _VoiceRoomScreenState
     extends State<VoiceRoomScreen> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  @override
-  void initState() {
-    super.initState();
-    _loadSavedRoomTheme();
-  }
-
   final GlobalKey<_RoomChatSheetState> _roomChatKey = GlobalKey<_RoomChatSheetState>();
   bool _roomChatOpen = false;
   bool _roomCustomEmojiOpen = false;
@@ -11403,6 +11397,7 @@ Future<void> loadRoomMembers() async {
   @override
   void initState() {
     super.initState();
+    _loadSavedRoomTheme();
     // When entering a different room while a minimized room is active,
     // retarget the single floating window to the newly opened room.
     if (_mindoMinimizedRoom.value != null) {
