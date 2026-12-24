@@ -14074,7 +14074,20 @@ class _MindoRoomThemeScreenState extends State<MindoRoomThemeScreen> {
   @override void initState() { super.initState(); _selectedMindoTheme=widget.selectedMindoTheme; _loadThemes(); }
   Future<void> _loadThemes() async {
     if(mounted) setState((){_loading=true;_error=null;});
-    try { final r=await Future.wait([api.getRoomThemes(widget.token,mine:false),api.getRoomThemes(widget.token,mine:true),api.getRoomThemePricing(widget.token)]); if(!mounted)return; setState((){_mindoThemes=r[0];_myThemes=r[1];_prices=Map<String,dynamic>.from(r[2]);_loading=false;}); }
+    try {
+      // Await differently typed API results separately; Future.wait infers
+      // List<Object?> for this mixed collection and breaks typed assignments.
+      final mindoThemes = await api.getRoomThemes(widget.token, mine: false);
+      final myThemes = await api.getRoomThemes(widget.token, mine: true);
+      final prices = await api.getRoomThemePricing(widget.token);
+      if (!mounted) return;
+      setState(() {
+        _mindoThemes = mindoThemes;
+        _myThemes = myThemes;
+        _prices = Map<String, dynamic>.from(prices);
+        _loading = false;
+      });
+    }
     catch(e){if(!mounted)return;setState((){_error=e.toString().replaceFirst('Exception: ','');_loading=false;});}
   }
   Future<void> _openCustomize() async {
