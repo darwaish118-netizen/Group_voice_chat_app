@@ -542,6 +542,27 @@ await pool.query(`
     ON CONFLICT (key) DO NOTHING
   `);
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS room_themes (
+      id UUID PRIMARY KEY,
+      owner_user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+      theme_type VARCHAR(12) NOT NULL CHECK (theme_type IN ('mindo','user')),
+      title VARCHAR(80) NOT NULL,
+      media_key TEXT NOT NULL,
+      status VARCHAR(16) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','active','expired')),
+      moderation_status VARCHAR(16) NOT NULL DEFAULT 'pending' CHECK (moderation_status IN ('pending','clear','flagged')),
+      validity_days INTEGER NOT NULL DEFAULT 15 CHECK (validity_days IN (0,15,30)),
+      uploaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      approved_at TIMESTAMPTZ,
+      expires_at TIMESTAMPTZ,
+      rejection_reason TEXT,
+      reviewed_by UUID REFERENCES users(id),
+      CONSTRAINT room_theme_owner_type CHECK ((theme_type = 'mindo' AND owner_user_id IS NULL) OR (theme_type = 'user' AND owner_user_id IS NOT NULL))
+    )
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS room_themes_owner_idx ON room_themes(owner_user_id, uploaded_at DESC)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS room_themes_status_idx ON room_themes(status, moderation_status, uploaded_at)`);
+
   console.log("Database initialized.");
 }
 
@@ -4016,6 +4037,125 @@ app.post("/api/wallet/diamonds/exchange", authMiddleware, async (req, res) => {
   } finally {
     client.release();
   }
+});
+
+// -------------------------
+// Room themes: private R2 uploads and moderated catalogue.
+// User uploads remain pending until admin approval or an explicit moderation
+// clearance. No unsafe content is auto-approved merely because 24 hours passed.
+// -------------------------
+const ROOM_THEME_IMAGE_TYPES = {
+  "image/png": { ext: "png", signature: b => b.length >= 8 && b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])) },
+  "image/jpeg": { ext: "jpg", signature: b => b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
+  "image/webp": { ext: "webp", signature: b => b.length >= 12 && b.toString("ascii",0,4) === "RIFF" && b.toString("ascii",8,12) === "WEBP" },
+};
+async function activateModerationClearedThemes() {
+  if (!pool) return;
+  await pool.query(`UPDATE room_themes SET status='active', approved_at=COALESCE(approved_at, NOW()), expires_at=CASE WHEN validity_days=0 THEN NULL ELSE COALESCE(approved_at,NOW()) + (validity_days || ' days')::interval END WHERE theme_type='user' AND status='pending' AND moderation_status='clear' AND uploaded_at <= NOW() - INTERVAL '24 hours'`);
+  await pool.query(`UPDATE room_themes SET status='expired' WHERE status='active' AND expires_at IS NOT NULL AND expires_at <= NOW()`);
+}
+async function roomThemeRow(row) {
+  return { ...row, image_url: await getRoomThemeSignedUrl(row.media_key) };
+}
+async function getRoomThemeSignedUrl(key) {
+  if (!r2Client || !process.env.R2_BUCKET_NAME) throw new Error("Private R2 storage is not configured");
+  return getSignedUrl(r2Client, new GetObjectCommand({ Bucket: process.env.R2_BUCKET_NAME, Key: key }), { expiresIn: 900 });
+}
+
+app.post("/api/themes/upload", authMiddleware, express.raw({ type: () => true, limit: "12mb" }), async (req, res) => {
+  try {
+    await databaseInitPromise;
+    if (!pool) return res.status(503).json({ message: "Database is not configured" });
+    if (!r2Client || !process.env.R2_BUCKET_NAME) return res.status(503).json({ message: "Private R2 is not configured" });
+    const contentType = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+    const imageType = ROOM_THEME_IMAGE_TYPES[contentType];
+    if (!imageType) return res.status(415).json({ message: "Only PNG, JPG and WEBP theme images are allowed" });
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) return res.status(400).json({ message: "No image received" });
+    if (!imageType.signature(req.body)) return res.status(400).json({ message: "Image file signature is invalid" });
+    const title = String(req.query.title || "My Theme").trim().slice(0,80) || "My Theme";
+    const validityDays = Number(req.query.validity_days || 15);
+    if (![0,15,30].includes(validityDays)) return res.status(400).json({ message: "Validity must be 15, 30 or 0 (Forever)" });
+    const id = uuidv4();
+    const key = `room-themes/user/${req.user.id}/${id}.${imageType.ext}`;
+    await r2Client.send(new PutObjectCommand({ Bucket: process.env.R2_BUCKET_NAME, Key: key, Body: req.body, ContentType: contentType, CacheControl: "private, max-age=0", Metadata: { theme_id: id, owner_id: String(req.user.id) } }));
+    const saved = await pool.query(`INSERT INTO room_themes(id,owner_user_id,theme_type,title,media_key,validity_days,status,moderation_status) VALUES($1,$2,'user',$3,$4,$5,'pending','pending') RETURNING id,title,status,moderation_status,validity_days,uploaded_at`, [id, req.user.id, title, key, validityDays]);
+    return res.status(201).json({ message: "Theme uploaded and submitted for review", theme: saved.rows[0] });
+  } catch (error) {
+    console.error("Room theme upload failed:", error);
+    return res.status(500).json({ message: "Could not upload room theme" });
+  }
+});
+
+app.post("/api/admin/themes/mindo-upload", authMiddleware, adminMiddleware, express.raw({ type: () => true, limit: "12mb" }), async (req,res) => {
+  try {
+    await databaseInitPromise;
+    if (!pool) return res.status(503).json({message:"Database is not configured"});
+    if (!r2Client || !process.env.R2_BUCKET_NAME) return res.status(503).json({message:"Private R2 is not configured"});
+    const contentType = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+    const imageType = ROOM_THEME_IMAGE_TYPES[contentType];
+    if (!imageType) return res.status(415).json({message:"Only PNG, JPG and WEBP theme images are allowed"});
+    if (!Buffer.isBuffer(req.body) || !req.body.length || !imageType.signature(req.body)) return res.status(400).json({message:"Invalid or missing image file"});
+    const title = String(req.query.title || "MINDO Theme").trim().slice(0,80) || "MINDO Theme";
+    const id = uuidv4();
+    const key = `room-themes/mindo/${id}.${imageType.ext}`;
+    await r2Client.send(new PutObjectCommand({Bucket:process.env.R2_BUCKET_NAME,Key:key,Body:req.body,ContentType:contentType,CacheControl:"private, max-age=0",Metadata:{theme_id:id,uploaded_by:String(req.user.id)}}));
+    const saved = await pool.query(`INSERT INTO room_themes(id,owner_user_id,theme_type,title,media_key,validity_days,status,moderation_status,approved_at) VALUES($1,NULL,'mindo',$2,$3,0,'active','clear',NOW()) RETURNING id,title,status,uploaded_at`,[id,title,key]);
+    return res.status(201).json({message:"MINDO theme published",theme:saved.rows[0]});
+  } catch(error) { console.error("MINDO theme upload failed:",error); return res.status(500).json({message:"Could not publish MINDO theme"}); }
+});
+
+app.get("/api/themes/mine", authMiddleware, async (req,res) => {
+  try {
+    await databaseInitPromise;
+    if (!pool) return res.status(503).json({message:"Database is not configured"});
+    await activateModerationClearedThemes();
+    const result = await pool.query(`SELECT id,title,status,moderation_status,validity_days,uploaded_at,approved_at,expires_at,rejection_reason,media_key FROM room_themes WHERE owner_user_id=$1 ORDER BY uploaded_at DESC`,[req.user.id]);
+    const themes = await Promise.all(result.rows.map(roomThemeRow));
+    return res.json({themes});
+  } catch(error) { console.error("My themes load failed:",error); return res.status(500).json({message:"Could not load your themes"}); }
+});
+
+app.get("/api/themes/mindo", authMiddleware, async (req,res) => {
+  try {
+    await databaseInitPromise;
+    if (!pool) return res.status(503).json({message:"Database is not configured"});
+    await activateModerationClearedThemes();
+    const result = await pool.query(`SELECT id,title,status,validity_days,uploaded_at,approved_at,expires_at,media_key FROM room_themes WHERE theme_type='mindo' AND status='active' ORDER BY uploaded_at DESC`);
+    return res.json({themes: await Promise.all(result.rows.map(roomThemeRow))});
+  } catch(error) { console.error("Theme catalogue load failed:",error); return res.status(500).json({message:"Could not load theme catalogue"}); }
+});
+
+app.get("/api/admin/themes/pending", authMiddleware, adminMiddleware, async (req,res) => {
+  try {
+    await databaseInitPromise;
+    const result = await pool.query(`SELECT t.id,t.title,t.validity_days,t.uploaded_at,t.moderation_status,u.username FROM room_themes t LEFT JOIN users u ON u.id=t.owner_user_id WHERE t.status='pending' ORDER BY t.uploaded_at ASC`);
+    return res.json({themes:result.rows});
+  } catch(error) { console.error("Pending themes load failed:",error); return res.status(500).json({message:"Could not load pending themes"}); }
+});
+
+app.post("/api/admin/themes/:id/review", authMiddleware, adminMiddleware, async (req,res) => {
+  const decision = String(req.body.decision || "").toLowerCase();
+  const moderation = String(req.body.moderation_status || "").toLowerCase();
+  const reason = String(req.body.reason || "").trim().slice(0,240);
+  if (!["approve","reject","clear","flag"].includes(decision)) return res.status(400).json({message:"Decision must be approve, reject, clear or flag"});
+  if (decision === "reject" && !reason) return res.status(400).json({message:"Please provide a rejection reason"});
+  try {
+    await databaseInitPromise;
+    if (decision === "clear" || decision === "flag") {
+      const status = decision === "clear" ? "clear" : "flagged";
+      const changed = await pool.query(`UPDATE room_themes SET moderation_status=$1 WHERE id=$2 AND theme_type='user' AND status='pending' RETURNING id`,[status,req.params.id]);
+      if (!changed.rowCount) return res.status(404).json({message:"Pending user theme not found"});
+      return res.json({message:decision === "clear" ? "Moderation clearance recorded; it will activate after 24 hours from upload" : "Theme flagged and blocked from auto-activation"});
+    }
+    if (decision === "reject") {
+      const changed = await pool.query(`UPDATE room_themes SET status='rejected',moderation_status='flagged',rejection_reason=$1,reviewed_by=$2 WHERE id=$3 AND status='pending' RETURNING id`,[reason,req.user.id,req.params.id]);
+      if (!changed.rowCount) return res.status(404).json({message:"Pending theme not found"});
+      return res.json({message:"Theme rejected"});
+    }
+    const changed = await pool.query(`UPDATE room_themes SET status='active',moderation_status='clear',approved_at=NOW(),expires_at=CASE WHEN validity_days=0 THEN NULL ELSE NOW() + (validity_days || ' days')::interval END,reviewed_by=$1 WHERE id=$2 AND status='pending' RETURNING id,expires_at`,[req.user.id,req.params.id]);
+    if (!changed.rowCount) return res.status(404).json({message:"Pending theme not found"});
+    return res.json({message:"Theme approved and activated",theme:changed.rows[0]});
+  } catch(error) { console.error("Theme review failed:",error); return res.status(500).json({message:"Could not review theme"}); }
 });
 
 // -------------------------
