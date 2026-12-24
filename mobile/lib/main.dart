@@ -14068,6 +14068,8 @@ class _MindoRoomThemeScreenState extends State<MindoRoomThemeScreen> {
   late int _selectedMindoTheme;
   bool _showMyThemes = false, _loading = true;
   String? _error;
+  bool _purchaseBusy = false;
+  Map<String, dynamic> _prices = {'15': 0, '30': 0, '0': 0};
   List<Map<String,dynamic>> _mindoThemes = [], _myThemes = [];
   @override void initState() { super.initState(); _selectedMindoTheme=widget.selectedMindoTheme; _loadThemes(); }
   Future<void> _loadThemes() async {
