@@ -352,6 +352,47 @@ class ApiService {
     return _handleResponse(response);
   }
 
+  Future<List<Map<String, dynamic>>> getRoomThemes(String token, {required bool mine}) async {
+    final response = await http.get(Uri.parse('$apiBaseUrl${mine ? '/api/themes/mine' : '/api/themes/mindo'}'), headers: {'Authorization': 'Bearer $token'});
+    final rows = _handleResponse(response)['themes'];
+    return rows is List ? rows.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : <Map<String, dynamic>>[];
+  }
+
+  Future<Map<String, dynamic>> uploadRoomTheme(String token, File file, {required int validityDays, String title = 'My Theme'}) async {
+    final ext = file.path.toLowerCase().split('.').last;
+    final mime = switch (ext) { 'png' => 'image/png', 'jpg' || 'jpeg' => 'image/jpeg', 'webp' => 'image/webp', _ => throw Exception('Only PNG, JPG and WEBP images are supported') };
+    final bytes = await file.readAsBytes();
+    if (bytes.isEmpty) throw Exception('Selected image is empty');
+    if (bytes.length > 12 * 1024 * 1024) throw Exception('Theme image must be 12 MB or smaller');
+    final uri = Uri.parse('$apiBaseUrl/api/themes/upload').replace(queryParameters: {'title': title, 'validity_days': '$validityDays'});
+    final response = await http.post(uri, headers: {'Authorization': 'Bearer $token', 'Content-Type': mime}, body: bytes);
+    return _handleResponse(response);
+  }
+
+  Future<Map<String, dynamic>?> getSelectedRoomTheme(String token) async {
+    final response = await http.get(Uri.parse('$apiBaseUrl/api/themes/selected'), headers: {'Authorization': 'Bearer $token'});
+    return _handleResponse(response)['theme'] as Map<String, dynamic>?;
+  }
+
+  Future<Map<String, dynamic>> applyRoomTheme(String token, String themeId) async {
+    final response = await http.put(Uri.parse('$apiBaseUrl/api/themes/apply/$themeId'), headers: {'Authorization': 'Bearer $token'});
+    return _handleResponse(response);
+  }
+
+  Future<Map<String, dynamic>> getRoomThemePricing(String token) async {
+    final response = await http.get(Uri.parse('$apiBaseUrl/api/themes/pricing'), headers: {'Authorization': 'Bearer $token'});
+    return Map<String, dynamic>.from(_handleResponse(response)['pricing'] ?? {});
+  }
+
+  Future<Map<String, dynamic>> purchaseRoomTheme(String token, String themeId, {required int validityDays, required String idempotencyKey}) async {
+    final response = await http.post(
+      Uri.parse('$apiBaseUrl/api/themes/purchase/$themeId'),
+      headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+      body: jsonEncode({'validity_days': validityDays, 'idempotency_key': idempotencyKey}),
+    );
+    return _handleResponse(response);
+  }
+
   Future<List<dynamic>> getRooms(
     String token,
   ) async {
@@ -10424,6 +10465,12 @@ class VoiceRoomScreen
 
 class _VoiceRoomScreenState
     extends State<VoiceRoomScreen> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedRoomTheme();
+  }
+
   final GlobalKey<_RoomChatSheetState> _roomChatKey = GlobalKey<_RoomChatSheetState>();
   bool _roomChatOpen = false;
   bool _roomCustomEmojiOpen = false;
@@ -10467,33 +10514,42 @@ class _VoiceRoomScreenState
   List<String> _roomEmojis = ['😀','😍','😂','🥰','😎','😭','😘','🤗','👏','❤️','🔥','👍','🎉','🥳','😜','💖'];
   bool _loadingSeatRequests = false;
 
-  // Theme UI prototype state. Remote catalog, coin billing, moderation and
-  // Cloudflare R2 upload are intentionally not simulated in the client.
+  // Room theme selection: catalogue images are served by signed R2 URLs.
   int _selectedMindoTheme = 0;
   File? _selectedCustomRoomTheme;
-  final List<File> _myUploadedThemeDrafts = <File>[];
+  String? _selectedRemoteRoomThemeUrl;
+  String? _selectedRemoteRoomThemeId;
+
+  Future<void> _loadSavedRoomTheme() async {
+    try {
+      final saved = await api.getSelectedRoomTheme(widget.token);
+      if (!mounted || saved == null) return;
+      final url = saved['image_url']?.toString();
+      if (url != null && url.isNotEmpty) setState(() { _selectedRemoteRoomThemeUrl = url; _selectedRemoteRoomThemeId = saved['id']?.toString(); });
+    } catch (e) { debugPrint('Saved room theme load failed: $e'); }
+  }
 
   Future<void> _openRoomThemeScreen() async {
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => MindoRoomThemeScreen(
+          token: widget.token,
           selectedMindoTheme: _selectedMindoTheme,
-          customThemeDrafts: List<File>.from(_myUploadedThemeDrafts),
           onApplyMindoTheme: (index) {
             setState(() {
               _selectedMindoTheme = index;
               _selectedCustomRoomTheme = null;
+              _selectedRemoteRoomThemeUrl = null;
+              _selectedRemoteRoomThemeId = null;
             });
           },
-          onAddCustomDraft: (file) {
+          onApplyRemoteTheme: (id, url) async {
+            try { await api.applyRoomTheme(widget.token, id); } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not save theme: $e'))); return; }
+            if (!mounted) return;
             setState(() {
-              _myUploadedThemeDrafts.insert(0, file);
-              _selectedCustomRoomTheme = file;
-            });
-          },
-          onApplyCustomTheme: (file) {
-            setState(() {
-              _selectedCustomRoomTheme = file;
+              _selectedCustomRoomTheme = null;
+              _selectedRemoteRoomThemeUrl = url;
+              _selectedRemoteRoomThemeId = id;
             });
           },
         ),
@@ -11806,13 +11862,10 @@ Future<void> loadRoomMembers() async {
           // background remains visible behind seats, chat and bottom controls.
           Positioned.fill(
             child: _selectedCustomRoomTheme != null
-                ? Image.file(
-                    _selectedCustomRoomTheme!,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) =>
-                        const ColoredBox(color: Colors.transparent),
-                  )
-                : DecoratedBox(
+                ? Image.file(_selectedCustomRoomTheme!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const ColoredBox(color: Colors.transparent))
+                : _selectedRemoteRoomThemeUrl != null
+                    ? Image.network(_selectedRemoteRoomThemeUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const ColoredBox(color: Colors.transparent))
+                    : DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: _selectedMindoTheme == 0
                           ? null
@@ -14003,422 +14056,97 @@ const List<LinearGradient> _mindoThemeGradients = <LinearGradient>[
 ];
 
 class MindoRoomThemeScreen extends StatefulWidget {
+  final String token;
   final int selectedMindoTheme;
-  final List<File> customThemeDrafts;
   final ValueChanged<int> onApplyMindoTheme;
-  final ValueChanged<File> onAddCustomDraft;
-  final ValueChanged<File> onApplyCustomTheme;
-
-  const MindoRoomThemeScreen({
-    super.key,
-    required this.selectedMindoTheme,
-    required this.customThemeDrafts,
-    required this.onApplyMindoTheme,
-    required this.onAddCustomDraft,
-    required this.onApplyCustomTheme,
-  });
-
-  @override
-  State<MindoRoomThemeScreen> createState() => _MindoRoomThemeScreenState();
+  final void Function(String id, String url) onApplyRemoteTheme;
+  const MindoRoomThemeScreen({super.key, required this.token, required this.selectedMindoTheme, required this.onApplyMindoTheme, required this.onApplyRemoteTheme});
+  @override State<MindoRoomThemeScreen> createState() => _MindoRoomThemeScreenState();
 }
 
 class _MindoRoomThemeScreenState extends State<MindoRoomThemeScreen> {
   late int _selectedMindoTheme;
-  late List<File> _drafts;
-
-  @override
-  void initState() {
-    super.initState();
-    _selectedMindoTheme = widget.selectedMindoTheme;
-    _drafts = List<File>.from(widget.customThemeDrafts);
+  bool _showMyThemes = false, _loading = true;
+  String? _error;
+  List<Map<String,dynamic>> _mindoThemes = [], _myThemes = [];
+  @override void initState() { super.initState(); _selectedMindoTheme=widget.selectedMindoTheme; _loadThemes(); }
+  Future<void> _loadThemes() async {
+    if(mounted) setState((){_loading=true;_error=null;});
+    try { final r=await Future.wait([api.getRoomThemes(widget.token,mine:false),api.getRoomThemes(widget.token,mine:true),api.getRoomThemePricing(widget.token)]); if(!mounted)return; setState((){_mindoThemes=r[0];_myThemes=r[1];_prices=Map<String,dynamic>.from(r[2]);_loading=false;}); }
+    catch(e){if(!mounted)return;setState((){_error=e.toString().replaceFirst('Exception: ','');_loading=false;});}
   }
-
   Future<void> _openCustomize() async {
-    final file = await Navigator.of(context).push<File>(
-      MaterialPageRoute(builder: (_) => const MindoCustomizeThemeScreen()),
-    );
-    if (file == null || !mounted) return;
-    setState(() => _drafts.insert(0, file));
-    widget.onAddCustomDraft(file);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Image selected as a local preview. Server upload/review is not connected yet.'),
-      ),
-    );
+    final result=await Navigator.of(context).push<Map<String,dynamic>>(MaterialPageRoute(builder:(_)=>MindoCustomizeThemeScreen(token:widget.token)));
+    if(result==null||!mounted)return; await _loadThemes(); if(!mounted)return; setState(()=>_showMyThemes=true);
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Theme uploaded to Cloudflare R2 and submitted for review.')));
   }
 
-  Widget _themeCard({
-    required Widget preview,
-    required String title,
-    required String status,
-    required bool selected,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: selected ? const Color(0xFF75F52B) : const Color(0xFFB64BEA),
-            width: selected ? 3 : 1.3,
-          ),
-          boxShadow: selected
-              ? const [BoxShadow(color: Color(0x6639E927), blurRadius: 12)]
-              : const [],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(15),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              preview,
-              Align(
-                alignment: Alignment.bottomLeft,
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
-                  color: Colors.black.withOpacity(.58),
-                  child: Text(
-                    '$title  •  $status',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xFFFFD84D),
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-              ),
-              if (selected)
-                const Positioned(
-                  right: 8,
-                  top: 8,
-                  child: CircleAvatar(
-                    radius: 13,
-                    backgroundColor: Color(0xFF67F02B),
-                    child: Icon(Icons.check, color: Colors.black, size: 18),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    const titles = ['Neon Night', 'Royal Purple', 'Ocean Blue', 'Golden Palace'];
-    return Scaffold(
-      backgroundColor: const Color(0xFF090410),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF100719),
-        foregroundColor: Colors.white,
-        title: const Text('Theme', style: TextStyle(fontWeight: FontWeight.bold)),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            tooltip: 'Customize theme',
-            onPressed: _openCustomize,
-            icon: const Icon(Icons.add_circle_outline, color: Color(0xFFFFD36A), size: 30),
-          ),
-          const SizedBox(width: 7),
-        ],
-      ),
-      body: Column(
-        children: [
-          const SizedBox(height: 14),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Container(
-              padding: const EdgeInsets.all(5),
-              decoration: BoxDecoration(
-                color: const Color(0xFF24132F),
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(color: const Color(0xFF75418C)),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _categoryTab(
-                      'MINDO Theme',
-                      _selectedMindoTheme >= 0 && _drafts.isEmpty,
-                      () => setState(() {}),
-                    ),
-                  ),
-                  Expanded(
-                    child: _categoryTab(
-                      'My Theme',
-                      false,
-                      () => _showMyThemes = true,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Expanded(
-            child: _showMyThemes
-                ? _buildMyThemes()
-                : _buildMindoThemes(titles),
-          ),
-        ],
-      ),
-    );
-  }
-
-  bool _showMyThemes = false;
-
-  Widget _categoryTab(String label, bool selected, VoidCallback onTap) {
-    final active = label == 'MINDO Theme' ? !_showMyThemes : _showMyThemes;
-    return InkWell(
-      onTap: () => setState(() => _showMyThemes = label == 'My Theme'),
-      borderRadius: BorderRadius.circular(24),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: BoxDecoration(
-          color: active ? const Color(0xFF641A87) : Colors.transparent,
-          borderRadius: BorderRadius.circular(24),
-          border: active ? Border.all(color: const Color(0xFFDF67FF), width: 1.5) : null,
-          boxShadow: active
-              ? const [BoxShadow(color: Color(0x886F20A0), blurRadius: 10)]
-              : const [],
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          label,
-          style: TextStyle(
-            color: active ? Colors.white : Colors.white70,
-            fontWeight: FontWeight.bold,
-            fontSize: 13,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMindoThemes(List<String> titles) {
-    return GridView.builder(
-      padding: const EdgeInsets.fromLTRB(15, 20, 15, 24),
-      itemCount: _mindoThemeGradients.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 14,
-        childAspectRatio: .72,
-      ),
-      itemBuilder: (context, index) {
-        final isSelected = _selectedMindoTheme == index;
-        return _themeCard(
-          preview: DecoratedBox(
-            decoration: BoxDecoration(gradient: _mindoThemeGradients[index]),
-            child: Center(
-              child: Icon(
-                [Icons.nightlight_round, Icons.diamond, Icons.water, Icons.auto_awesome][index],
-                color: const Color(0xFFFFD36A),
-                size: 54,
-              ),
-            ),
-          ),
-          title: titles[index],
-          status: index == 0 ? 'Free' : 'Free preview',
-          selected: isSelected,
-          onTap: () {
-            setState(() => _selectedMindoTheme = index);
-            widget.onApplyMindoTheme(index);
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('${titles[index]} applied to this room preview.')),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  Widget _buildMyThemes() {
-    if (_drafts.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: const [
-              Icon(Icons.wallpaper_outlined, color: Color(0xFFB96CEB), size: 62),
-              SizedBox(height: 14),
-              Text('No personal themes yet', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
-              SizedBox(height: 7),
-              Text('Tap + to choose an image for your theme.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60)),
-            ],
-          ),
-        ),
-      );
+  Future<void> _purchaseTheme(Map<String,dynamic> theme) async {
+    if (_purchaseBusy) return;
+    final id = theme['id']?.toString() ?? '';
+    final days = (theme['validity_days'] as num?)?.toInt() ?? 15;
+    if (id.isEmpty || ![0,15,30].contains(days)) return;
+    final price = (_prices['$days'] as num?)?.toInt() ?? 0;
+    final action = theme['status'] == 'expired' ? 'Renew' : 'Activate';
+    final confirm = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      backgroundColor: const Color(0xFF21132B),
+      title: Text('$action theme?', style: const TextStyle(color: Colors.white)),
+      content: Text(price == 0 ? 'This theme is configured as free. Continue?' : 'This will deduct $price M Coins from your wallet. Continue?',
+        style: const TextStyle(color: Colors.white70)),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx,false), child: const Text('Cancel')),
+        ElevatedButton(onPressed: () => Navigator.pop(ctx,true), child: Text(action)),
+      ],
+    ));
+    if (confirm != true || !mounted) return;
+    setState(() => _purchaseBusy = true);
+    try {
+      final result = await api.purchaseRoomTheme(widget.token,id,validityDays:days,
+        idempotencyKey: '${DateTime.now().microsecondsSinceEpoch}-$id');
+      final activated = result['theme'] is Map ? Map<String,dynamic>.from(result['theme']) : <String,dynamic>{};
+      final url = activated['image_url']?.toString();
+      if (url != null && url.isNotEmpty) widget.onApplyRemoteTheme(id,url);
+      await _loadThemes();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result['message']?.toString() ?? 'Theme activated')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ',''))));
+    } finally {
+      if (mounted) setState(() => _purchaseBusy = false);
     }
-    return GridView.builder(
-      padding: const EdgeInsets.all(15),
-      itemCount: _drafts.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 14,
-        childAspectRatio: .72,
-      ),
-      itemBuilder: (context, index) {
-        final file = _drafts[index];
-        return _themeCard(
-          preview: Image.file(file, fit: BoxFit.cover),
-          title: 'My Theme ${index + 1}',
-          status: 'Local preview',
-          selected: false,
-          onTap: () {
-            widget.onApplyCustomTheme(file);
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Selected for this room preview.')),
-            );
-          },
-        );
-      },
-    );
   }
+
+  Widget _card({required Widget image,required String title,required String status,required VoidCallback? onTap,String? detail}) => InkWell(onTap:onTap,borderRadius:BorderRadius.circular(18),child:Container(decoration:BoxDecoration(borderRadius:BorderRadius.circular(18),border:Border.all(color:const Color(0xFFB64BEA),width:1.3)),child:ClipRRect(borderRadius:BorderRadius.circular(15),child:Stack(fit:StackFit.expand,children:[image,Align(alignment:Alignment.bottomLeft,child:Container(width:double.infinity,padding:const EdgeInsets.all(8),color:Colors.black.withOpacity(.7),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFFFFD84D),fontWeight:FontWeight.bold,fontSize:12)),Text(detail==null?status:'$status • $detail',maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:10))])))]))));
+  Widget _grid(List<Map<String,dynamic>> items,{required bool mine}) {
+    if(items.isEmpty)return Center(child:Text(mine?'No personal themes yet. Tap + to upload.':'No MINDO themes available yet.',style:const TextStyle(color:Colors.white70)));
+    return GridView.builder(padding:const EdgeInsets.all(15),itemCount:items.length,gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:2,crossAxisSpacing:12,mainAxisSpacing:14,childAspectRatio:.72),itemBuilder:(context,i){
+      final t=items[i],url=t['image_url']?.toString()??'',title=t['title']?.toString()??(mine?'My Theme':'MINDO Theme'),status=t['status']?.toString()??'pending';
+      final expiry=t['expires_at']?.toString(); final days=(t['validity_days'] as num?)?.toInt()??15;
+      final price=(_prices['$days'] as num?)?.toInt()??0;
+      final detail=mine?(status=='rejected'?(t['rejection_reason']?.toString()??'Rejected'):status=='active'?(expiry==null?'Forever / no expiry': 'Expires ${expiry.length>=10?expiry.substring(0,10):expiry}'):(status=='approved'?'Ready • ${price==0?'Free':'$price M Coins'}':status=='expired'?'Renew • ${price==0?'Free':'$price M Coins'}':'Moderation: ${t['moderation_status']??'pending'}')): 'Official MINDO Theme';
+      final canApply = !mine || status=='active';
+      final canBuy = mine && (status=='approved'||status=='expired');
+      return _card(image:url.isEmpty?const ColoredBox(color:Color(0xFF28143A)):Image.network(url,fit:BoxFit.cover,errorBuilder:(_,__,___)=>const ColoredBox(color:Color(0xFF28143A))),title:title,status:canBuy?(status=='expired'?'RENEW':'ACTIVATE'):status.toUpperCase(),detail:detail,onTap:url.isEmpty?null:canBuy?()=>_purchaseTheme(t):canApply?(){widget.onApplyRemoteTheme(t['id'].toString(), url);ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('$title applied to your room.')));}:null);
+    });
+  }
+  Widget _tab(String label,bool active,VoidCallback tap)=>Expanded(child:InkWell(onTap:tap,borderRadius:BorderRadius.circular(24),child:Container(padding:const EdgeInsets.symmetric(vertical:12),decoration:BoxDecoration(color:active?const Color(0xFF641A87):Colors.transparent,borderRadius:BorderRadius.circular(24),border:active?Border.all(color:const Color(0xFFDF67FF),width:1.5):null),alignment:Alignment.center,child:Text(label,style:TextStyle(color:active?Colors.white:Colors.white70,fontWeight:FontWeight.bold,fontSize:13)))));
+  @override Widget build(BuildContext context)=>Scaffold(backgroundColor:const Color(0xFF090410),appBar:AppBar(backgroundColor:const Color(0xFF100719),foregroundColor:Colors.white,title:const Text('Theme',style:TextStyle(fontWeight:FontWeight.bold)),centerTitle:true,actions:[IconButton(onPressed:_openCustomize,tooltip:'Upload theme',icon:const Icon(Icons.add_circle_outline,color:Color(0xFFFFD36A),size:30)),IconButton(onPressed:_loadThemes,tooltip:'Refresh',icon:const Icon(Icons.refresh)),const SizedBox(width:4)]),body:Column(children:[const SizedBox(height:14),Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Container(padding:const EdgeInsets.all(5),decoration:BoxDecoration(color:const Color(0xFF24132F),borderRadius:BorderRadius.circular(28),border:Border.all(color:const Color(0xFF75418C))),child:Row(children:[_tab('MINDO Theme',!_showMyThemes,()=>setState(()=>_showMyThemes=false)),_tab('My Theme',_showMyThemes,()=>setState(()=>_showMyThemes=true))]))),Expanded(child:_loading?const Center(child:CircularProgressIndicator(color:Color(0xFFD96AFF))):_error!=null?Center(child:Padding(padding:const EdgeInsets.all(22),child:Column(mainAxisSize:MainAxisSize.min,children:[Text(_error!,textAlign:TextAlign.center,style:const TextStyle(color:Colors.white70)),const SizedBox(height:12),OutlinedButton(onPressed:_loadThemes,child:const Text('Retry'))]))):RefreshIndicator(onRefresh:_loadThemes,child:_grid(_showMyThemes?_myThemes:_mindoThemes,mine:_showMyThemes))) ]));
 }
 
 class MindoCustomizeThemeScreen extends StatefulWidget {
-  const MindoCustomizeThemeScreen({super.key});
-
-  @override
-  State<MindoCustomizeThemeScreen> createState() => _MindoCustomizeThemeScreenState();
+  final String token;
+  const MindoCustomizeThemeScreen({super.key,required this.token});
+  @override State<MindoCustomizeThemeScreen> createState()=>_MindoCustomizeThemeScreenState();
 }
-
 class _MindoCustomizeThemeScreenState extends State<MindoCustomizeThemeScreen> {
-  File? _image;
-  int _validityDays = 15;
-
-  Future<void> _chooseImage() async {
-    final picked = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 90,
-    );
-    if (picked != null && mounted) setState(() => _image = File(picked.path));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF0B0612),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF100719),
-        foregroundColor: Colors.white,
-        title: const Text('Customize theme'),
-        centerTitle: true,
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 30),
-        children: [
-          InkWell(
-            onTap: _chooseImage,
-            borderRadius: BorderRadius.circular(22),
-            child: Container(
-              height: 270,
-              decoration: BoxDecoration(
-                color: const Color(0xFF1A1025),
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: const Color(0xFFB75CE8), width: 1.5),
-              ),
-              child: _image == null
-                  ? const Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.add_a_photo_outlined, color: Color(0xFFE5A4FF), size: 54),
-                        SizedBox(height: 12),
-                        Text('Choose your theme', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
-                        SizedBox(height: 6),
-                        Text('Tap to select an image', style: TextStyle(color: Colors.white60)),
-                      ],
-                    )
-                  : ClipRRect(
-                      borderRadius: BorderRadius.circular(20),
-                      child: Image.file(_image!, fit: BoxFit.cover),
-                    ),
-            ),
-          ),
-          const SizedBox(height: 26),
-          const Text('Validity period', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
-          const SizedBox(height: 10),
-          _validityOption(15, '15 days', '9,500'),
-          _validityOption(30, '30 days', '17,500'),
-          _validityOption(0, 'Forever', '900,000'),
-          const SizedBox(height: 14),
-          const Text(
-            '*Validity starts after approval. Coin deduction and approval will be enabled when the server service is connected.',
-            style: TextStyle(color: Color(0xFFFF829B), fontSize: 12),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 18),
-          SizedBox(
-            height: 52,
-            child: ElevatedButton(
-              onPressed: _image == null
-                  ? null
-                  : () => Navigator.of(context).pop(_image),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF7B20A7),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(28),
-                  side: const BorderSide(color: Color(0xFFFFD36A), width: 1.4),
-                ),
-              ),
-              child: const Text('Add Theme Preview', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            ),
-          ),
-          const SizedBox(height: 28),
-          const Text('How to upload theme', style: TextStyle(color: Color(0xFFFFD36A), fontSize: 18, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
-          const SizedBox(height: 18),
-          _guide(Icons.image_outlined, 'Choose Image', 'Select the room background image from your gallery.'),
-          _guide(Icons.cloud_upload_outlined, 'Upload Image', 'The selected image is currently a local preview. R2 upload is not connected yet.'),
-          _guide(Icons.hourglass_top_rounded, 'Review in progress', 'Admin review workflow will be connected through the server.'),
-          _guide(Icons.verified_outlined, 'Review Status', 'Approved themes will become available for use after backend integration.'),
-        ],
-      ),
-    );
-  }
-
-  Widget _validityOption(int days, String label, String coins) {
-    return RadioListTile<int>(
-      value: days,
-      groupValue: _validityDays,
-      onChanged: (value) => setState(() => _validityDays = value ?? 15),
-      activeColor: const Color(0xFFD96AFF),
-      title: Text(label, style: const TextStyle(color: Colors.white)),
-      subtitle: Text('$coins coins', style: const TextStyle(color: Colors.white54, fontSize: 12)),
-      contentPadding: EdgeInsets.zero,
-    );
-  }
-
-  Widget _guide(IconData icon, String title, String description) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: const Color(0xFFFFD36A), size: 34),
-          const SizedBox(width: 15),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
-                const SizedBox(height: 5),
-                Text(description, style: const TextStyle(color: Colors.white60, height: 1.35)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  File? _image; int _validityDays=15; bool _uploading=false; String _title='My Theme';
+  Map<String, dynamic> _prices = {'15': 0, '30': 0, '0': 0};
+  @override void initState() { super.initState(); _loadPricing(); }
+  Future<void> _loadPricing() async { try { final p=await api.getRoomThemePricing(widget.token); if(mounted)setState(()=>_prices=p); } catch (_) {} }
+  int get _selectedPrice => (_prices['$_validityDays'] as num?)?.toInt() ?? 0;
+  Future<void> _chooseImage() async {final p=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:90);if(p!=null&&mounted)setState(()=>_image=File(p.path));}
+  Future<void> _upload() async {if(_image==null||_uploading)return;setState(()=>_uploading=true);try{final r=await api.uploadRoomTheme(widget.token,_image!,validityDays:_validityDays,title:_title);if(!mounted)return;Navigator.of(context).pop(r['theme'] is Map?Map<String,dynamic>.from(r['theme']):<String,dynamic>{});}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Exception: ',''))));}finally{if(mounted)setState(()=>_uploading=false);}}
+  Widget _validity(int days,String label)=>RadioListTile<int>(value:days,groupValue:_validityDays,onChanged:_uploading?null:(v)=>setState(()=>_validityDays=v??15),activeColor:const Color(0xFFD96AFF),title:Text(label,style:const TextStyle(color:Colors.white)),contentPadding:EdgeInsets.zero);
+  @override Widget build(BuildContext context)=>Scaffold(backgroundColor:const Color(0xFF0B0612),appBar:AppBar(backgroundColor:const Color(0xFF100719),foregroundColor:Colors.white,title:const Text('Customize theme'),centerTitle:true),body:ListView(padding:const EdgeInsets.fromLTRB(20,18,20,30),children:[InkWell(onTap:_uploading?null:_chooseImage,borderRadius:BorderRadius.circular(22),child:Container(height:270,decoration:BoxDecoration(color:const Color(0xFF1A1025),borderRadius:BorderRadius.circular(22),border:Border.all(color:const Color(0xFFB75CE8),width:1.5)),child:_image==null?const Column(mainAxisAlignment:MainAxisAlignment.center,children:[Icon(Icons.add_a_photo_outlined,color:Color(0xFFE5A4FF),size:54),SizedBox(height:12),Text('Choose your theme',style:TextStyle(color:Colors.white,fontSize:17,fontWeight:FontWeight.bold)),SizedBox(height:6),Text('PNG, JPG or WEBP • Maximum 12 MB',style:TextStyle(color:Colors.white60))]):ClipRRect(borderRadius:BorderRadius.circular(20),child:Image.file(_image!,fit:BoxFit.cover)))),const SizedBox(height:18),TextField(onChanged:(v)=>_title=v,maxLength:80,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'Theme name',labelStyle:TextStyle(color:Color(0xFFE5A4FF)))),const SizedBox(height:12),const Text('Validity period',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold,fontSize:16)),_validity(15,'15 days'),_validity(30,'30 days'),_validity(0,'Forever'),Padding(padding:const EdgeInsets.only(top:4,bottom:12),child:Text(_selectedPrice==0?'Price: Free (configured by MINDO Admin)':'Price: $_selectedPrice M Coins (configured by MINDO Admin)',style:const TextStyle(color:Color(0xFFFFD36A),fontWeight:FontWeight.bold))),const Text('Uploaded images are stored in private Cloudflare R2 and submitted for admin review. Your theme becomes usable after approval. The 24-hour path requires moderation clearance.',style:TextStyle(color:Color(0xFFFFC5D0),fontSize:12),textAlign:TextAlign.center),const SizedBox(height:18),SizedBox(height:52,child:ElevatedButton(onPressed:_image==null||_uploading?null:_upload,style:ElevatedButton.styleFrom(backgroundColor:const Color(0xFF7B20A7),foregroundColor:Colors.white),child:_uploading?const SizedBox(width:22,height:22,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white)):const Text('Upload Theme',style:TextStyle(fontSize:16,fontWeight:FontWeight.bold))))]));
 }
 
 class RoomMembersScreen extends StatefulWidget {
