@@ -1081,6 +1081,74 @@ app.delete("/api/presence", authMiddleware, async (req, res) => {
   }
 });
 
+app.get("/api/admin/dashboard/overview", authMiddleware, mainAdminMiddleware, async (req, res) => {
+  if (!pool) return res.status(503).json({ message: "Database is not configured" });
+  try {
+    await databaseInitPromise;
+    const [totals, trend, activity] = await Promise.all([
+      pool.query(`
+        SELECT
+          (SELECT COUNT(*)::bigint FROM users) AS total_users,
+          (SELECT COALESCE(SUM(coins),0)::numeric FROM users) AS total_coins,
+          (SELECT COALESCE(SUM(diamonds),0)::numeric FROM users) AS total_diamonds,
+          (SELECT COUNT(*)::bigint FROM user_presence WHERE app_state='active' AND last_seen >= NOW()-INTERVAL '90 seconds') AS online_users,
+          (SELECT COUNT(DISTINCT room_id)::bigint FROM room_presence WHERE last_seen >= NOW()-INTERVAL '90 seconds') AS active_rooms,
+          (SELECT COUNT(*)::bigint FROM room_presence WHERE last_seen >= NOW()-INTERVAL '90 seconds') AS active_room_members,
+          (SELECT COALESCE(SUM(amount),0)::numeric FROM wallet_transactions WHERE currency='diamonds' AND kind='gift_income' AND status='success') AS host_income_diamonds,
+          (SELECT COALESCE(SUM(amount),0)::numeric FROM wallet_transactions WHERE status='success' AND currency IN ('coin','coins') AND source IN ('google_play','app_store','recharge')) AS coin_sales
+      `),
+      pool.query(`
+        SELECT d.day::date AS day,
+          (SELECT COUNT(*)::int FROM users u WHERE u.created_at >= d.day AND u.created_at < d.day + INTERVAL '1 day') AS registrations,
+          (SELECT COALESCE(SUM(gt.coin_amount),0)::numeric FROM gift_transactions gt WHERE gt.status='success' AND gt.created_at >= d.day AND gt.created_at < d.day + INTERVAL '1 day') AS gift_coins,
+          (SELECT COALESCE(SUM(wt.amount),0)::numeric FROM wallet_transactions wt WHERE wt.currency='diamonds' AND wt.kind='gift_income' AND wt.status='success' AND wt.created_at >= d.day AND wt.created_at < d.day + INTERVAL '1 day') AS earned_diamonds
+        FROM generate_series(CURRENT_DATE - INTERVAL '6 days', CURRENT_DATE, INTERVAL '1 day') AS d(day)
+        ORDER BY d.day
+      `),
+      pool.query(`
+        SELECT gt.created_at, gt.coin_amount, gt.gift_name,
+          su.public_uid AS sender_uid, COALESCE(su.display_name,su.username) AS sender_name,
+          ru.public_uid AS receiver_uid, COALESCE(ru.display_name,ru.username) AS receiver_name,
+          r.name AS room_name
+        FROM gift_transactions gt
+        JOIN users su ON su.id=gt.sender_id
+        JOIN users ru ON ru.id=gt.receiver_id
+        LEFT JOIN rooms r ON r.id=gt.room_id
+        WHERE gt.status='success'
+        ORDER BY gt.created_at DESC LIMIT 8
+      `)
+    ]);
+    const t = totals.rows[0] || {};
+    res.json({
+      checked_at: new Date().toISOString(),
+      metrics: {
+        total_users: Number(t.total_users || 0), total_coins: Number(t.total_coins || 0),
+        total_diamonds: Number(t.total_diamonds || 0), online_users: Number(t.online_users || 0),
+        active_rooms: Number(t.active_rooms || 0), active_room_members: Number(t.active_room_members || 0),
+        host_income_diamonds: Number(t.host_income_diamonds || 0), coin_sales: Number(t.coin_sales || 0)
+      },
+      trends: trend.rows.map(x => ({ day: x.day, registrations: Number(x.registrations || 0), gift_coins: Number(x.gift_coins || 0), earned_diamonds: Number(x.earned_diamonds || 0) })),
+      activity: activity.rows,
+      services: {
+        api: "connected", postgres: "connected",
+        livekit: process.env.LIVEKIT_URL && process.env.LIVEKIT_API_KEY && process.env.LIVEKIT_API_SECRET ? "configured" : "not_configured",
+        r2: process.env.R2_ACCOUNT_ID && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY && process.env.R2_BUCKET_NAME ? "configured" : "not_configured"
+      },
+      definitions: {
+        online_users: "Authenticated app heartbeats in the last 90 seconds",
+        active_rooms: "Rooms with a member heartbeat in the last 90 seconds",
+        total_coins: "Current coin balances across all users",
+        total_diamonds: "Current diamond balances across all users",
+        host_income_diamonds: "Successful gift_income diamond ledger credits, lifetime",
+        coin_sales: "Verified successful store/recharge coin ledger entries; store verification is currently not enabled"
+      }
+    });
+  } catch (error) {
+    console.error("Admin dashboard overview failed:", error);
+    res.status(500).json({ message: "Could not load dashboard overview" });
+  }
+});
+
 app.get("/api/admin/online-users", authMiddleware, mainAdminMiddleware, async (req, res) => {
   const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 100, 1), 500);
   try {
