@@ -12062,7 +12062,13 @@ actions: [
       ),
       body: Stack(
         children: [
-          Column(
+          // Explicitly keep the complete seats/chat/bottom-controls surface
+          // transparent. This prevents an inherited Material canvas from
+          // painting a solid purple panel over the room theme.
+          Material(
+            type: MaterialType.transparency,
+            color: Colors.transparent,
+            child: Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
@@ -12865,6 +12871,7 @@ SafeArea(
   ),
 ),
 ],
+          ),
           ),
           if (_activeGiftEvent != null)
             Positioned(
