@@ -563,6 +563,27 @@ await pool.query(`
   await pool.query(`CREATE INDEX IF NOT EXISTS room_themes_owner_idx ON room_themes(owner_user_id, uploaded_at DESC)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS room_themes_status_idx ON room_themes(status, moderation_status, uploaded_at)`);
 
+  await pool.query(`CREATE TABLE IF NOT EXISTS room_theme_settings (
+    id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    price_15_days BIGINT NOT NULL DEFAULT 0 CHECK (price_15_days >= 0),
+    price_30_days BIGINT NOT NULL DEFAULT 0 CHECK (price_30_days >= 0),
+    price_forever BIGINT NOT NULL DEFAULT 0 CHECK (price_forever >= 0),
+    updated_by UUID REFERENCES users(id),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+  await pool.query(`INSERT INTO room_theme_settings(id) VALUES(1) ON CONFLICT(id) DO NOTHING`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS user_room_theme_preferences (
+    user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    theme_id UUID NOT NULL REFERENCES room_themes(id) ON DELETE CASCADE,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS room_theme_free_grants (
+    id UUID PRIMARY KEY, user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    theme_id UUID NOT NULL REFERENCES room_themes(id) ON DELETE CASCADE,
+    granted_by UUID NOT NULL REFERENCES users(id), granted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ, UNIQUE(user_id, theme_id)
+  )`);
+
   console.log("Database initialized.");
 }
 
@@ -4051,7 +4072,7 @@ const ROOM_THEME_IMAGE_TYPES = {
 };
 async function activateModerationClearedThemes() {
   if (!pool) return;
-  await pool.query(`UPDATE room_themes SET status='active', approved_at=COALESCE(approved_at, NOW()), expires_at=CASE WHEN validity_days=0 THEN NULL ELSE COALESCE(approved_at,NOW()) + (validity_days || ' days')::interval END WHERE theme_type='user' AND status='pending' AND moderation_status='clear' AND uploaded_at <= NOW() - INTERVAL '24 hours'`);
+  await pool.query(`UPDATE room_themes SET status='approved', approved_at=COALESCE(approved_at, NOW()), expires_at=NULL WHERE theme_type='user' AND status='pending' AND moderation_status='clear' AND uploaded_at <= NOW() - INTERVAL '24 hours'`);
   await pool.query(`UPDATE room_themes SET status='expired' WHERE status='active' AND expires_at IS NOT NULL AND expires_at <= NOW()`);
 }
 async function roomThemeRow(row) {
@@ -4152,10 +4173,148 @@ app.post("/api/admin/themes/:id/review", authMiddleware, adminMiddleware, async 
       if (!changed.rowCount) return res.status(404).json({message:"Pending theme not found"});
       return res.json({message:"Theme rejected"});
     }
-    const changed = await pool.query(`UPDATE room_themes SET status='active',moderation_status='clear',approved_at=NOW(),expires_at=CASE WHEN validity_days=0 THEN NULL ELSE NOW() + (validity_days || ' days')::interval END,reviewed_by=$1 WHERE id=$2 AND status='pending' RETURNING id,expires_at`,[req.user.id,req.params.id]);
+    const changed = await pool.query(`UPDATE room_themes SET status='approved',moderation_status='clear',approved_at=NOW(),expires_at=NULL,reviewed_by=$1 WHERE id=$2 AND status='pending' RETURNING id,expires_at`,[req.user.id,req.params.id]);
     if (!changed.rowCount) return res.status(404).json({message:"Pending theme not found"});
     return res.json({message:"Theme approved and activated",theme:changed.rows[0]});
   } catch(error) { console.error("Theme review failed:",error); return res.status(500).json({message:"Could not review theme"}); }
+});
+
+// Theme pricing, persistent selection and admin free grants.
+app.get("/api/themes/pricing", authMiddleware, async (req,res) => {
+  try {
+    await databaseInitPromise;
+    const result = await pool.query(`SELECT price_15_days,price_30_days,price_forever FROM room_theme_settings WHERE id=1`);
+    const row = result.rows[0] || {price_15_days:0,price_30_days:0,price_forever:0};
+    return res.json({pricing:{15:Number(row.price_15_days),30:Number(row.price_30_days),0:Number(row.price_forever)}});
+  } catch(error) { console.error("Theme pricing read failed:",error); return res.status(500).json({message:"Could not load theme pricing"}); }
+});
+
+
+// Purchase or renew a user's approved theme. Price is always read from the
+// dashboard-controlled settings row inside the same transaction as the debit.
+app.post("/api/themes/purchase/:id", authMiddleware, async (req,res) => {
+  const validityDays = Number(req.body?.validity_days);
+  const requestKey = String(req.body?.idempotency_key || "").trim().slice(0,120);
+  if (![0,15,30].includes(validityDays)) return res.status(400).json({message:"Validity must be 15, 30 or 0 (Forever)"});
+  if (!requestKey) return res.status(400).json({message:"An idempotency_key is required"});
+  const client = await pool.connect();
+  try {
+    await databaseInitPromise;
+    await client.query("BEGIN");
+    const duplicate = await client.query(
+      `SELECT id,amount,balance_after,details FROM wallet_transactions WHERE idempotency_key=$1 AND user_id=$2`,
+      [`theme-purchase:${requestKey}`, req.user.id]
+    );
+    if (duplicate.rowCount) {
+      await client.query("COMMIT");
+      return res.json({duplicate:true,message:"Theme purchase already processed",transaction:duplicate.rows[0]});
+    }
+    const themeResult = await client.query(
+      `SELECT id,title,theme_type,status,owner_user_id,expires_at FROM room_themes WHERE id=$1 FOR UPDATE`,
+      [req.params.id]
+    );
+    const theme = themeResult.rows[0];
+    if (!theme || theme.theme_type !== "user" || theme.owner_user_id !== req.user.id) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({message:"Your theme was not found"});
+    }
+    if (!["approved","active","expired"].includes(theme.status)) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({message:"Theme must be approved before purchase or renewal"});
+    }
+    const setting = await client.query(`SELECT price_15_days,price_30_days,price_forever FROM room_theme_settings WHERE id=1 FOR UPDATE`);
+    const priceRow = setting.rows[0] || {price_15_days:0,price_30_days:0,price_forever:0};
+    const price = Number(validityDays===15?priceRow.price_15_days:validityDays===30?priceRow.price_30_days:priceRow.price_forever);
+    if (!Number.isSafeInteger(price) || price < 0) {
+      await client.query("ROLLBACK");
+      return res.status(503).json({message:"Theme price configuration is invalid"});
+    }
+    let balanceAfter = 0;
+    if (price > 0) {
+      const debit = await client.query(
+        `UPDATE users SET coins=coins-$1 WHERE id=$2 AND coins >= $1 AND wallet_frozen=FALSE RETURNING coins`,
+        [price,req.user.id]
+      );
+      if (!debit.rowCount) {
+        const state = await client.query(`SELECT coins,wallet_frozen FROM users WHERE id=$1`,[req.user.id]);
+        await client.query("ROLLBACK");
+        if (state.rows[0]?.wallet_frozen) return res.status(423).json({message:"Your wallet is frozen; coin spending is disabled"});
+        return res.status(402).json({message:"Insufficient coin balance",required_coins:price,coin_balance:Number(state.rows[0]?.coins||0)});
+      }
+      balanceAfter = Number(debit.rows[0].coins);
+    } else {
+      const state = await client.query(`SELECT coins FROM users WHERE id=$1`,[req.user.id]);
+      balanceAfter = Number(state.rows[0]?.coins || 0);
+    }
+    await client.query(
+      `INSERT INTO wallet_transactions(user_id,kind,currency,amount,balance_after,status,source,idempotency_key,details)
+       VALUES($1,$2,'coin',$3,$4,'success','room_theme',$5,$6::jsonb)`,
+      [req.user.id,theme.status==="expired"?"theme_renewal":(price===0?"theme_free_activation":"theme_purchase"),-price,balanceAfter,
+       `theme-purchase:${requestKey}`,JSON.stringify({theme_id:theme.id,theme_title:theme.title,validity_days:validityDays,free:price===0})]
+    );
+    const updated = await client.query(
+      `UPDATE room_themes SET status='active',validity_days=$1,
+         expires_at=CASE WHEN $1=0 THEN NULL
+           WHEN $2::timestamptz IS NOT NULL AND $2::timestamptz>NOW() THEN $2::timestamptz + ($1 || ' days')::interval
+           ELSE NOW() + ($1 || ' days')::interval END
+       WHERE id=$3 RETURNING id,title,status,validity_days,expires_at,media_key`,
+      [validityDays, theme.status==="active"?theme.expires_at:null, theme.id]
+    );
+    await client.query("COMMIT");
+    return res.json({message:price===0?"Theme activated for free":"Theme purchased/renewed successfully",price,theme:await roomThemeRow(updated.rows[0])});
+  } catch(error) {
+    await client.query("ROLLBACK");
+    console.error("Theme purchase/renewal failed:",error);
+    return res.status(500).json({message:"Could not purchase or renew theme"});
+  } finally { client.release(); }
+});
+
+app.put("/api/admin/themes/pricing", authMiddleware, adminMiddleware, async (req,res) => {
+  const p15=Number(req.body.price_15_days), p30=Number(req.body.price_30_days), pForever=Number(req.body.price_forever);
+  if (![p15,p30,pForever].every(v=>Number.isSafeInteger(v)&&v>=0)) return res.status(400).json({message:"Prices must be non-negative whole coin amounts"});
+  try {
+    await databaseInitPromise;
+    const result=await pool.query(`UPDATE room_theme_settings SET price_15_days=$1,price_30_days=$2,price_forever=$3,updated_by=$4,updated_at=NOW() WHERE id=1 RETURNING price_15_days,price_30_days,price_forever`,[p15,p30,pForever,req.user.id]);
+    return res.json({message:"Theme pricing updated",pricing:{15:Number(result.rows[0].price_15_days),30:Number(result.rows[0].price_30_days),0:Number(result.rows[0].price_forever)}});
+  } catch(error) { console.error("Theme pricing update failed:",error); return res.status(500).json({message:"Could not update theme pricing"}); }
+});
+
+app.get("/api/themes/selected", authMiddleware, async (req,res) => {
+  try {
+    await databaseInitPromise;
+    const result=await pool.query(`SELECT t.id,t.title,t.theme_type,t.status,t.media_key FROM user_room_theme_preferences p JOIN room_themes t ON t.id=p.theme_id WHERE p.user_id=$1 AND (t.status='active' OR EXISTS(SELECT 1 FROM room_theme_free_grants g WHERE g.user_id=p.user_id AND g.theme_id=t.id AND (g.expires_at IS NULL OR g.expires_at>NOW())))`,[req.user.id]);
+    if (!result.rowCount) return res.json({theme:null});
+    return res.json({theme:await roomThemeRow(result.rows[0])});
+  } catch(error) { console.error("Selected theme load failed:",error); return res.status(500).json({message:"Could not load selected theme"}); }
+});
+
+app.put("/api/themes/apply/:id", authMiddleware, async (req,res) => {
+  try {
+    await databaseInitPromise;
+    const result=await pool.query(`SELECT t.id,t.title,t.media_key,t.status FROM room_themes t WHERE t.id=$1 AND (t.status='active' AND (t.theme_type='mindo' OR t.owner_user_id=$2) OR EXISTS(SELECT 1 FROM room_theme_free_grants g WHERE g.theme_id=t.id AND g.user_id=$2 AND (g.expires_at IS NULL OR g.expires_at>NOW())))`,[req.params.id,req.user.id]);
+    if (!result.rowCount) return res.status(403).json({message:"This theme is not available to your account"});
+    await pool.query(`INSERT INTO user_room_theme_preferences(user_id,theme_id) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET theme_id=EXCLUDED.theme_id,updated_at=NOW()`,[req.user.id,req.params.id]);
+    return res.json({message:"Theme applied and saved",theme:await roomThemeRow(result.rows[0])});
+  } catch(error) { console.error("Theme apply failed:",error); return res.status(500).json({message:"Could not apply theme"}); }
+});
+
+app.post("/api/admin/themes/assign-free", authMiddleware, adminMiddleware, async (req,res) => {
+  const userId=String(req.body.user_id||"").trim(), themeId=String(req.body.theme_id||"").trim();
+  const validityDays=req.body.validity_days===undefined?0:Number(req.body.validity_days);
+  if (!userId || !themeId || ![0,15,30].includes(validityDays)) return res.status(400).json({message:"user_id, theme_id and valid validity_days are required"});
+  const client=await pool.connect();
+  try {
+    await databaseInitPromise; await client.query("BEGIN");
+    const theme=await client.query(`SELECT id FROM room_themes WHERE id=$1 AND status='active'`,[themeId]);
+    const user=await client.query(`SELECT id FROM users WHERE id=$1`,[userId]);
+    if (!theme.rowCount || !user.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({message:"User or active theme not found"}); }
+    const expiresAt=validityDays===0?null:new Date(Date.now()+validityDays*86400000);
+    await client.query(`INSERT INTO room_theme_free_grants(id,user_id,theme_id,granted_by,expires_at) VALUES($1,$2,$3,$4,$5) ON CONFLICT(user_id,theme_id) DO UPDATE SET granted_by=EXCLUDED.granted_by,granted_at=NOW(),expires_at=EXCLUDED.expires_at`,[uuidv4(),userId,themeId,req.user.id,expiresAt]);
+    await client.query(`INSERT INTO user_room_theme_preferences(user_id,theme_id) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET theme_id=EXCLUDED.theme_id,updated_at=NOW()`,[userId,themeId]);
+    await client.query("COMMIT");
+    return res.json({message:"Theme assigned free; no coins deducted",expires_at:expiresAt});
+  } catch(error) { await client.query("ROLLBACK"); console.error("Free theme grant failed:",error); return res.status(500).json({message:"Could not assign free theme"}); }
+  finally { client.release(); }
 });
 
 // -------------------------
