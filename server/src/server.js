@@ -2446,9 +2446,16 @@ app.get('/api/admin/coin-treasury', authMiddleware, mainAdminMiddleware, async (
   catch(e){console.error('Coin treasury read failed:',e);res.status(500).json({message:'Could not load coin treasury'});}
 });
 
+app.get('/api/admin/coin-treasury/transactions', authMiddleware, mainAdminMiddleware, async(req,res)=>{
+  try {
+    const r=await pool.query(`SELECT wt.id,wt.kind,wt.amount::text,wt.created_at,wt.details,u.public_uid,u.username FROM wallet_transactions wt LEFT JOIN users u ON u.id=wt.user_id WHERE wt.source='coin_treasury' ORDER BY wt.created_at DESC LIMIT 100`);
+    res.json({transactions:r.rows});
+  } catch(e) { console.error('Treasury transaction history failed:',e); res.status(500).json({message:'Could not load treasury transactions'}); }
+});
+
 app.post('/api/admin/coin-treasury/mint', authMiddleware, mainAdminMiddleware, async(req,res)=>{
   const amount=String(req.body.amount||''),reason=String(req.body.reason||'').trim().slice(0,240),key=String(req.body.idempotency_key||'');
-  if(!/^\\d{1,24}$/.test(amount)||BigInt(amount)<=0n||reason.length<3||! /^[A-Za-z0-9:_-]{12,100}$/.test(key)) return res.status(400).json({message:'Enter a positive whole coin amount, reason and unique request key'});
+  if(!/^\d{1,24}$/.test(amount)||BigInt(amount)<=0n||reason.length<3||! /^[A-Za-z0-9:_-]{12,100}$/.test(key)) return res.status(400).json({message:'Enter a positive whole coin amount, reason and unique request key'});
   const client=await pool.connect(); try { await client.query('BEGIN');
     const prior=await client.query(`SELECT id,amount FROM wallet_transactions WHERE idempotency_key=$1`,[key]); if(prior.rowCount){await client.query('ROLLBACK');return res.status(409).json({message:'This mint request was already processed'});}
     const row=await client.query(`UPDATE coin_treasury SET reserve_balance=reserve_balance+$1::numeric,total_minted=total_minted+$1::numeric,updated_at=NOW() WHERE id=1 RETURNING reserve_balance::text,total_minted::text`,[amount]);
@@ -2461,7 +2468,7 @@ app.post('/api/admin/coin-treasury/mint', authMiddleware, mainAdminMiddleware, a
 
 app.post('/api/admin/coin-treasury/transfer', authMiddleware, mainAdminMiddleware, async(req,res)=>{
   const uid=String(req.body.public_uid||''),amount=String(req.body.amount||''),reason=String(req.body.reason||'').trim().slice(0,240),key=String(req.body.idempotency_key||'');
-  if(!/^\\d{1,12}$/.test(uid)||!/^\\d{1,18}$/.test(amount)||BigInt(amount)<=0n||BigInt(amount)>2147483647n||reason.length<3||! /^[A-Za-z0-9:_-]{12,100}$/.test(key))return res.status(400).json({message:'Invalid UID, amount, reason or request key'});
+  if(!/^\d{1,12}$/.test(uid)||!/^\d{1,18}$/.test(amount)||BigInt(amount)<=0n||BigInt(amount)>2147483647n||reason.length<3||! /^[A-Za-z0-9:_-]{12,100}$/.test(key))return res.status(400).json({message:'Invalid UID, amount, reason or request key'});
   const client=await pool.connect();try{await client.query('BEGIN');const old=await client.query(`SELECT id FROM wallet_transactions WHERE idempotency_key=$1`,[key]);if(old.rowCount){await client.query('ROLLBACK');return res.status(409).json({message:'Transfer already processed'});}
     const u=await client.query(`SELECT id,public_uid,username,coins,wallet_frozen FROM users WHERE public_uid=$1 FOR UPDATE`,[Number(uid)]);if(!u.rowCount){await client.query('ROLLBACK');return res.status(404).json({message:'User not found'});}if(u.rows[0].wallet_frozen){await client.query('ROLLBACK');return res.status(409).json({message:'User wallet is frozen'});}
     const reserve=await client.query(`UPDATE coin_treasury SET reserve_balance=reserve_balance-$1::numeric,updated_at=NOW() WHERE id=1 AND reserve_balance >= $1::numeric RETURNING reserve_balance::text`,[amount]);if(!reserve.rowCount){await client.query('ROLLBACK');return res.status(409).json({message:'Insufficient Central Reserve balance'});}
