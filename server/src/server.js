@@ -687,7 +687,7 @@ async function mainAdminMiddleware(req, res, next) {
 app.get("/api/admin/dashboard/overview", authMiddleware, mainAdminMiddleware, async (req, res) => {
   try {
     await databaseInitPromise;
-    const [users, rooms, roomMembers, coins, diamonds, sales, hostIncome, trends, activity, db] = await Promise.all([
+    const [users, rooms, roomMembers, coins, sales, hostIncome, giftTotal, trends, activity, db] = await Promise.all([
       pool.query(`SELECT COUNT(*)::bigint AS total_users, COUNT(*) FILTER (WHERE up.last_seen > NOW() - INTERVAL '90 seconds')::bigint AS online_users FROM users u LEFT JOIN user_presence up ON up.user_id=u.id`),
       pool.query(`SELECT COUNT(*)::bigint AS active_rooms FROM rooms r WHERE EXISTS (SELECT 1 FROM room_presence rp WHERE rp.room_id=r.id AND rp.last_seen > NOW() - INTERVAL '90 seconds')`),
       pool.query(`SELECT COUNT(*)::bigint AS active_room_members FROM room_presence WHERE last_seen > NOW() - INTERVAL '90 seconds'`),
@@ -695,7 +695,7 @@ app.get("/api/admin/dashboard/overview", authMiddleware, mainAdminMiddleware, as
       pool.query(`SELECT COALESCE(SUM(amount),0)::numeric AS coin_sales FROM wallet_transactions WHERE currency='coin' AND status='success' AND kind IN ('recharge','coin_purchase','topup','purchase')`),
       pool.query(`SELECT COALESCE(SUM(amount),0)::numeric AS host_income_diamonds FROM wallet_transactions WHERE currency='diamond' AND status='success' AND kind IN ('gift_income','host_income','diamond_earn')`),
       pool.query(`SELECT COALESCE(SUM(coin_amount),0)::numeric AS gift_coins FROM gift_transactions WHERE status='success'`),
-      pool.query(`SELECT d.day::date AS day, COALESCE(u.registrations,0)::bigint AS registrations, COALESCE(g.gift_coins,0)::numeric AS gift_coins, COALESCE(g.earned_diamonds,0)::numeric AS earned_diamonds FROM generate_series(CURRENT_DATE - INTERVAL '6 days', CURRENT_DATE, INTERVAL '1 day') d(day) LEFT JOIN (SELECT created_at::date day, COUNT(*) registrations FROM users GROUP BY 1) u ON u.day=d.day::date LEFT JOIN (SELECT created_at::date day, SUM(coin_amount) gift_coins, 0::numeric earned_diamonds FROM gift_transactions WHERE status='success' GROUP BY 1) g ON g.day=d.day::date ORDER BY d.day`),
+      pool.query(`SELECT d.day_key::date AS day_key, COALESCE(u.registrations,0)::bigint AS registrations, COALESCE(g.gift_coins,0)::numeric AS gift_coins, COALESCE(g.earned_diamonds,0)::numeric AS earned_diamonds FROM generate_series(CURRENT_DATE - INTERVAL '6 days', CURRENT_DATE, INTERVAL '1 day') AS d(day_key) LEFT JOIN (SELECT created_at::date AS day_key, COUNT(*) AS registrations FROM users GROUP BY 1) AS u ON u.day_key=d.day_key::date LEFT JOIN (SELECT created_at::date AS day_key, SUM(coin_amount) AS gift_coins, 0::numeric AS earned_diamonds FROM gift_transactions WHERE status='success' GROUP BY 1) AS g ON g.day_key=d.day_key::date ORDER BY d.day_key`),
       pool.query(`SELECT gt.coin_amount, gt.created_at, gt.gift_name, su.username AS sender_name, ru.username AS receiver_name, r.name AS room_name FROM gift_transactions gt JOIN users su ON su.id=gt.sender_id JOIN users ru ON ru.id=gt.receiver_id LEFT JOIN rooms r ON r.id=gt.room_id WHERE gt.status='success' ORDER BY gt.created_at DESC LIMIT 12`),
       pool.query('SELECT 1')
     ]);
