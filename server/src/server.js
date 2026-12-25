@@ -399,6 +399,25 @@ await pool.query(`
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS wallet_transactions_user_created_idx ON wallet_transactions(user_id, created_at DESC)`);
 
+  // Central MINDO virtual coin treasury and configurable reward engine.
+  await pool.query(`CREATE TABLE IF NOT EXISTS coin_treasury (
+    id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id=1), reserve_balance NUMERIC(30,0) NOT NULL DEFAULT 0 CHECK (reserve_balance>=0),
+    total_minted NUMERIC(30,0) NOT NULL DEFAULT 0 CHECK (total_minted>=0), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+  await pool.query(`INSERT INTO coin_treasury(id) VALUES(1) ON CONFLICT(id) DO NOTHING`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS coin_reward_rules (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(), name VARCHAR(100) NOT NULL, reward_type VARCHAR(30) NOT NULL CHECK (reward_type IN ('weekly','room_owner_daily','event')),
+    amount BIGINT NOT NULL CHECK(amount>0), schedule_time TIME NOT NULL DEFAULT '00:00', weekdays SMALLINT[] NOT NULL DEFAULT ARRAY[1,2,3,4,5,6,7],
+    min_room_gift_coins BIGINT NOT NULL DEFAULT 0 CHECK(min_room_gift_coins>=0), active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS coin_reward_runs (
+    id BIGSERIAL PRIMARY KEY, rule_id UUID NOT NULL REFERENCES coin_reward_rules(id), period_key VARCHAR(80) NOT NULL,
+    recipient_user_id UUID REFERENCES users(id) ON DELETE SET NULL, room_id UUID REFERENCES rooms(id) ON DELETE SET NULL, amount BIGINT NOT NULL,
+    status VARCHAR(20) NOT NULL, details JSONB NOT NULL DEFAULT '{}'::jsonb, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE(rule_id,period_key,recipient_user_id,room_id)
+  )`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS coin_reward_runs_created_idx ON coin_reward_runs(created_at DESC)`);
+
   // Permanent, append-only admin audit trail.
   await pool.query(`CREATE TABLE IF NOT EXISTS admin_audit_logs (
     id BIGSERIAL PRIMARY KEY, actor_admin_id UUID REFERENCES users(id) ON DELETE SET NULL,
@@ -2416,6 +2435,49 @@ app.post(
     }
   }
 );
+
+// Central MINDO Coin Treasury. All transfers are server-side, transactional and idempotent.
+app.get('/api/admin/coin-treasury', authMiddleware, mainAdminMiddleware, async (req,res)=>{
+  try { await databaseInitPromise; const [t,tx,rules]=await Promise.all([
+    pool.query(`SELECT reserve_balance::text,total_minted::text,updated_at FROM coin_treasury WHERE id=1`),
+    pool.query(`SELECT COUNT(*)::bigint AS transfers,COALESCE(SUM(amount) FILTER(WHERE kind='treasury_mint'),0)::text AS minted FROM wallet_transactions WHERE source='coin_treasury'`),
+    pool.query(`SELECT id,name,reward_type,amount,schedule_time,weekdays,min_room_gift_coins,active,created_at FROM coin_reward_rules ORDER BY created_at DESC`)
+  ]); res.json({treasury:t.rows[0],activity:tx.rows[0],rules:rules.rows}); }
+  catch(e){console.error('Coin treasury read failed:',e);res.status(500).json({message:'Could not load coin treasury'});}
+});
+
+app.post('/api/admin/coin-treasury/mint', authMiddleware, mainAdminMiddleware, async(req,res)=>{
+  const amount=String(req.body.amount||''),reason=String(req.body.reason||'').trim().slice(0,240),key=String(req.body.idempotency_key||'');
+  if(!/^\\d{1,24}$/.test(amount)||BigInt(amount)<=0n||reason.length<3||! /^[A-Za-z0-9:_-]{12,100}$/.test(key)) return res.status(400).json({message:'Enter a positive whole coin amount, reason and unique request key'});
+  const client=await pool.connect(); try { await client.query('BEGIN');
+    const prior=await client.query(`SELECT id,amount FROM wallet_transactions WHERE idempotency_key=$1`,[key]); if(prior.rowCount){await client.query('ROLLBACK');return res.status(409).json({message:'This mint request was already processed'});}
+    const row=await client.query(`UPDATE coin_treasury SET reserve_balance=reserve_balance+$1::numeric,total_minted=total_minted+$1::numeric,updated_at=NOW() WHERE id=1 RETURNING reserve_balance::text,total_minted::text`,[amount]);
+    const admin=await client.query(`SELECT id FROM users WHERE id=$1`,[req.user.id]);
+    // Treasury-only mint is recorded in append-only audit log; no fake user wallet row is created.
+    await client.query(`INSERT INTO admin_audit_logs(actor_admin_id,actor_username,action,category,target_type,target_id,details,ip_address) SELECT id,username,'coin_mint','coin_treasury','treasury','1',$2::jsonb,$3 FROM users WHERE id=$1`,[req.user.id,JSON.stringify({amount,reason,idempotency_key:key}),String(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'').slice(0,64)]);
+    await client.query('COMMIT'); res.status(201).json({message:'Coins minted into Central MINDO Reserve',treasury:row.rows[0]});
+  } catch(e){await client.query('ROLLBACK');if(e.code==='23505')return res.status(409).json({message:'Duplicate mint request'});console.error('Coin mint failed:',e);res.status(500).json({message:'Could not mint coins'});}finally{client.release();}
+});
+
+app.post('/api/admin/coin-treasury/transfer', authMiddleware, mainAdminMiddleware, async(req,res)=>{
+  const uid=String(req.body.public_uid||''),amount=String(req.body.amount||''),reason=String(req.body.reason||'').trim().slice(0,240),key=String(req.body.idempotency_key||'');
+  if(!/^\\d{1,12}$/.test(uid)||!/^\\d{1,18}$/.test(amount)||BigInt(amount)<=0n||BigInt(amount)>2147483647n||reason.length<3||! /^[A-Za-z0-9:_-]{12,100}$/.test(key))return res.status(400).json({message:'Invalid UID, amount, reason or request key'});
+  const client=await pool.connect();try{await client.query('BEGIN');const old=await client.query(`SELECT id FROM wallet_transactions WHERE idempotency_key=$1`,[key]);if(old.rowCount){await client.query('ROLLBACK');return res.status(409).json({message:'Transfer already processed'});}
+    const u=await client.query(`SELECT id,public_uid,username,coins,wallet_frozen FROM users WHERE public_uid=$1 FOR UPDATE`,[Number(uid)]);if(!u.rowCount){await client.query('ROLLBACK');return res.status(404).json({message:'User not found'});}if(u.rows[0].wallet_frozen){await client.query('ROLLBACK');return res.status(409).json({message:'User wallet is frozen'});}
+    const reserve=await client.query(`UPDATE coin_treasury SET reserve_balance=reserve_balance-$1::numeric,updated_at=NOW() WHERE id=1 AND reserve_balance >= $1::numeric RETURNING reserve_balance::text`,[amount]);if(!reserve.rowCount){await client.query('ROLLBACK');return res.status(409).json({message:'Insufficient Central Reserve balance'});}
+    const bal=await client.query(`UPDATE users SET coins=(coins::bigint+$1::bigint)::integer WHERE id=$2 AND coins::bigint+$1::bigint<=2147483647 RETURNING coins`,[amount,u.rows[0].id]);if(!bal.rowCount){await client.query('ROLLBACK');return res.status(409).json({message:'User wallet balance limit exceeded'});}
+    const tx=await client.query(`INSERT INTO wallet_transactions(user_id,kind,currency,amount,balance_after,status,source,idempotency_key,details) VALUES($1,'treasury_transfer','coin',$2,$3,'success','coin_treasury',$4,$5::jsonb) RETURNING id,created_at`,[u.rows[0].id,amount,bal.rows[0].coins,key,JSON.stringify({reason,actor_admin_id:req.user.id,from:'central_reserve'})]);
+    await client.query(`INSERT INTO admin_audit_logs(actor_admin_id,actor_username,action,category,target_type,target_id,details) SELECT id,username,'treasury_transfer','coin_treasury','user',$2,$3::jsonb FROM users WHERE id=$1`,[req.user.id,u.rows[0].id,JSON.stringify({public_uid:Number(uid),amount,reason,transaction_id:tx.rows[0].id})]);await client.query('COMMIT');res.status(201).json({message:'Coins transferred',transaction_id:tx.rows[0].id,reserve_balance:reserve.rows[0].reserve_balance,user:{public_uid:u.rows[0].public_uid,username:u.rows[0].username,coins:bal.rows[0].coins}});
+  }catch(e){await client.query('ROLLBACK');if(e.code==='23505')return res.status(409).json({message:'Duplicate transfer'});console.error('Treasury transfer failed:',e);res.status(500).json({message:'Could not transfer coins'});}finally{client.release();}
+});
+
+app.post('/api/admin/coin-rewards/rules', authMiddleware, mainAdminMiddleware, async(req,res)=>{
+  const name=String(req.body.name||'').trim().slice(0,100),type=String(req.body.reward_type||''),amount=Number(req.body.amount),time=String(req.body.schedule_time||'00:00'),days=Array.isArray(req.body.weekdays)?req.body.weekdays.map(Number):[1,2,3,4,5,6,7],min=Number(req.body.min_room_gift_coins||0);
+  if(!name||!['weekly','room_owner_daily','event'].includes(type)||!Number.isSafeInteger(amount)||amount<=0||amount>2147483647||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(time)||!days.length||days.some(d=>!Number.isInteger(d)||d<1||d>7)||!Number.isSafeInteger(min)||min<0)return res.status(400).json({message:'Invalid reward rule'});
+  try{const r=await pool.query(`INSERT INTO coin_reward_rules(name,reward_type,amount,schedule_time,weekdays,min_room_gift_coins,created_by) VALUES($1,$2,$3,$4::time,$5,$6,$7) RETURNING *`,[name,type,amount,time,days,min,req.user.id]);await writeAdminAudit(req,'reward_rule_created','coin_rewards','rule',r.rows[0].id,{name,type,amount,time,weekdays:days,min_room_gift_coins:min});res.status(201).json({rule:r.rows[0]});}catch(e){console.error('Reward rule create failed:',e);res.status(500).json({message:'Could not create reward rule'});}
+});
+app.patch('/api/admin/coin-rewards/rules/:id', authMiddleware, mainAdminMiddleware, async(req,res)=>{try{const active=Boolean(req.body.active);const r=await pool.query(`UPDATE coin_reward_rules SET active=$1,updated_at=NOW() WHERE id=$2 RETURNING *`,[active,req.params.id]);if(!r.rowCount)return res.status(404).json({message:'Reward rule not found'});await writeAdminAudit(req,active?'reward_rule_activated':'reward_rule_paused','coin_rewards','rule',req.params.id,{});res.json({rule:r.rows[0]});}catch(e){res.status(500).json({message:'Could not update reward rule'});}});
+app.get('/api/admin/coin-rewards/history', authMiddleware, mainAdminMiddleware, async(req,res)=>{try{const r=await pool.query(`SELECT rr.*,u.public_uid,u.username,cr.name AS rule_name FROM coin_reward_runs rr LEFT JOIN users u ON u.id=rr.recipient_user_id JOIN coin_reward_rules cr ON cr.id=rr.rule_id ORDER BY rr.created_at DESC LIMIT 200`);res.json({runs:r.rows});}catch(e){res.status(500).json({message:'Could not load reward history'});}});
 
 // Main Admin-only coin issuance and audited test-wallet adjustments.
 app.get("/api/admin/coin-users", authMiddleware, mainAdminMiddleware, async (req, res) => {
@@ -4441,6 +4503,36 @@ app.post("/api/coins/demo", authMiddleware, async (req, res) => {
   }
 });
 
+// KSA daily room-owner reward runner. Rules are opt-in; no reward is paid until Main Admin creates and activates one.
+async function processRoomOwnerDailyRewards(){
+  if(!pool) return;
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    const rules=await client.query(`SELECT * FROM coin_reward_rules WHERE active=TRUE AND reward_type='room_owner_daily' AND to_char(schedule_time,'HH24:MI')=to_char((NOW() AT TIME ZONE 'Asia/Riyadh')::time,'HH24:MI')`);
+    const ksaDay=await client.query(`SELECT to_char(NOW() AT TIME ZONE 'Asia/Riyadh','YYYY-MM-DD') AS day`);
+    for(const rule of rules.rows){
+      const day=ksaDay.rows[0].day;
+      const weekday=Number((await client.query(`SELECT EXTRACT(ISODOW FROM (NOW() AT TIME ZONE 'Asia/Riyadh'))::int AS d`)).rows[0].d);
+      if(!rule.weekdays.includes(weekday)) continue;
+      const rooms=await client.query(`SELECT r.id AS room_id,r.owner_id,COALESCE(SUM(gt.coin_amount),0)::bigint AS gift_coins FROM rooms r LEFT JOIN gift_transactions gt ON gt.room_id=r.id AND gt.status='success' AND (gt.created_at AT TIME ZONE 'Asia/Riyadh')::date=$1::date WHERE r.owner_id IS NOT NULL GROUP BY r.id,r.owner_id HAVING COALESCE(SUM(gt.coin_amount),0)>=$2`,[day,rule.min_room_gift_coins]);
+      for(const room of rooms.rows){
+        const period=`${day}:room:${room.room_id}`;
+        const exists=await client.query(`SELECT 1 FROM coin_reward_runs WHERE rule_id=$1 AND period_key=$2`,[rule.id,period]); if(exists.rowCount) continue;
+        const reserve=await client.query(`UPDATE coin_treasury SET reserve_balance=reserve_balance-$1::numeric,updated_at=NOW() WHERE id=1 AND reserve_balance >= $1::numeric RETURNING reserve_balance`,[rule.amount]);
+        if(!reserve.rowCount){console.error('Room-owner reward skipped: insufficient central reserve',rule.id,room.room_id);continue;}
+        const user=await client.query(`UPDATE users SET coins=(coins::bigint+$1::bigint)::integer WHERE id=$2 AND wallet_frozen=FALSE AND coins::bigint+$1::bigint<=2147483647 RETURNING coins`,[rule.amount,room.owner_id]);
+        if(!user.rowCount){await client.query(`UPDATE coin_treasury SET reserve_balance=reserve_balance+$1::numeric WHERE id=1`,[rule.amount]);continue;}
+        const txKey=`roomreward:${rule.id}:${day}:${room.room_id}`;
+        const tx=await client.query(`INSERT INTO wallet_transactions(user_id,kind,currency,amount,balance_after,status,source,idempotency_key,details) VALUES($1,'room_owner_reward','coin',$2,$3,'success','coin_treasury',$4,$5::jsonb) ON CONFLICT(idempotency_key) DO NOTHING RETURNING id`,[room.owner_id,rule.amount,user.rows[0].coins,txKey,JSON.stringify({rule_id:rule.id,room_id:room.room_id,period_key:period,timezone:'Asia/Riyadh'})]);
+        if(!tx.rowCount){await client.query(`UPDATE users SET coins=coins-$1 WHERE id=$2`,[rule.amount,room.owner_id]);await client.query(`UPDATE coin_treasury SET reserve_balance=reserve_balance+$1::numeric WHERE id=1`,[rule.amount]);continue;}
+        await client.query(`INSERT INTO coin_reward_runs(rule_id,period_key,recipient_user_id,room_id,amount,status,details) VALUES($1,$2,$3,$4,$5,'success',$6::jsonb) ON CONFLICT DO NOTHING`,[rule.id,period,room.owner_id,room.room_id,rule.amount,JSON.stringify({timezone:'Asia/Riyadh',wallet_transaction_id:tx.rows[0].id})]);
+      }
+    }
+    await client.query('COMMIT');
+  }catch(e){await client.query('ROLLBACK');console.error('Room-owner reward scheduler failed:',e);}finally{client.release();}
+}
+
 // -------------------------
 // Start Server
 // -------------------------
@@ -4453,6 +4545,8 @@ const httpServer = app.listen(PORT, "0.0.0.0", () => {
   databaseInitPromise = initDatabase()
     .then(() => {
       console.log("Database initialization completed.");
+      // Poll once per minute; rules execute only at their configured KSA minute.
+      setInterval(() => processRoomOwnerDailyRewards().catch(e => console.error("Reward scheduler error:", e)), 60 * 1000);
       return true;
     })
     .catch((error) => {
