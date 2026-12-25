@@ -297,45 +297,13 @@ jobs:
 
           echo "Configured third-party Android lint tasks to be skipped in $GRADLE_FILE"
           tail -n 12 "$GRADLE_FILE"
-      # Maven Central / Gradle Plugin Portal can temporarily return HTTP 429.
-      # Retry transient dependency-resolution failures with increasing delays.
-      - name: Build Google Play Android App Bundle (retry transient repository errors)
+      - name: Build Google Play Android App Bundle
         working-directory: mobile
-        shell: bash
-        run: |
-          set -euo pipefail
-          for attempt in 1 2 3 4; do
-            echo "Building Google Play AAB (attempt $attempt/4)..."
-            if flutter build appbundle --release; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 4 ]; then
-              delay=$((attempt * 45))
-              echo "Gradle build failed; waiting ${delay}s before retry for transient repository throttling..."
-              sleep "$delay"
-            fi
-          done
-          echo "AAB build failed after 4 attempts. Review the first Gradle dependency error above." >&2
-          exit 1
+        run: flutter build appbundle --release
 
-      - name: Build Android testing APKs (per ABI, retry transient repository errors)
+      - name: Build Android testing APKs (per ABI)
         working-directory: mobile
-        shell: bash
-        run: |
-          set -euo pipefail
-          for attempt in 1 2 3 4; do
-            echo "Building split testing APKs (attempt $attempt/4)..."
-            if flutter build apk --release --split-per-abi; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 4 ]; then
-              delay=$((attempt * 45))
-              echo "Gradle build failed; waiting ${delay}s before retry..."
-              sleep "$delay"
-            fi
-          done
-          echo "Split APK build failed after 4 attempts." >&2
-          exit 1
+        run: flutter build apk --release --split-per-abi
 
       - name: Verify Android release outputs
         shell: bash
