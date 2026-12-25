@@ -399,6 +399,16 @@ await pool.query(`
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS wallet_transactions_user_created_idx ON wallet_transactions(user_id, created_at DESC)`);
 
+  // Permanent, append-only admin audit trail.
+  await pool.query(`CREATE TABLE IF NOT EXISTS admin_audit_logs (
+    id BIGSERIAL PRIMARY KEY, actor_admin_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    actor_username VARCHAR(50), action VARCHAR(100) NOT NULL, category VARCHAR(60) NOT NULL,
+    target_type VARCHAR(60), target_id TEXT, details JSONB NOT NULL DEFAULT '{}'::jsonb,
+    ip_address VARCHAR(64), created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS admin_audit_logs_created_idx ON admin_audit_logs(created_at DESC)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS admin_audit_logs_category_idx ON admin_audit_logs(category, created_at DESC)`);
+
   await pool.query(`
     CREATE TABLE IF NOT EXISTS wallet_settings (
       key VARCHAR(100) PRIMARY KEY,
@@ -650,6 +660,42 @@ async function mainAdminMiddleware(req, res, next) {
     console.error("Main Admin authorization failed:", error);
     res.status(500).json({ message: "Could not verify Main Admin access" });
   }
+}
+
+// -------------------------
+// Main Admin dashboard overview and audit history
+// -------------------------
+app.get("/api/admin/dashboard/overview", authMiddleware, mainAdminMiddleware, async (req, res) => {
+  try {
+    await databaseInitPromise;
+    const [users, rooms, roomMembers, coins, diamonds, sales, hostIncome, trends, activity, db] = await Promise.all([
+      pool.query(`SELECT COUNT(*)::bigint AS total_users, COUNT(*) FILTER (WHERE up.last_seen > NOW() - INTERVAL '90 seconds')::bigint AS online_users FROM users u LEFT JOIN user_presence up ON up.user_id=u.id`),
+      pool.query(`SELECT COUNT(*)::bigint AS active_rooms FROM rooms r WHERE EXISTS (SELECT 1 FROM room_presence rp WHERE rp.room_id=r.id AND rp.last_seen > NOW() - INTERVAL '90 seconds')`),
+      pool.query(`SELECT COUNT(*)::bigint AS active_room_members FROM room_presence WHERE last_seen > NOW() - INTERVAL '90 seconds'`),
+      pool.query(`SELECT COALESCE(SUM(coins),0)::numeric AS total_coins, COALESCE(SUM(diamonds),0)::numeric AS total_diamonds FROM users`),
+      pool.query(`SELECT COALESCE(SUM(amount),0)::numeric AS coin_sales FROM wallet_transactions WHERE currency='coin' AND status='success' AND kind IN ('recharge','coin_purchase','topup','purchase')`),
+      pool.query(`SELECT COALESCE(SUM(amount),0)::numeric AS host_income_diamonds FROM wallet_transactions WHERE currency='diamond' AND status='success' AND kind IN ('gift_income','host_income','diamond_earn')`),
+      pool.query(`SELECT COALESCE(SUM(coin_amount),0)::numeric AS gift_coins FROM gift_transactions WHERE status='success'`),
+      pool.query(`SELECT d.day::date AS day, COALESCE(u.registrations,0)::bigint AS registrations, COALESCE(g.gift_coins,0)::numeric AS gift_coins, COALESCE(g.earned_diamonds,0)::numeric AS earned_diamonds FROM generate_series(CURRENT_DATE - INTERVAL '6 days', CURRENT_DATE, INTERVAL '1 day') d(day) LEFT JOIN (SELECT created_at::date day, COUNT(*) registrations FROM users GROUP BY 1) u ON u.day=d.day::date LEFT JOIN (SELECT created_at::date day, SUM(coin_amount) gift_coins, 0::numeric earned_diamonds FROM gift_transactions WHERE status='success' GROUP BY 1) g ON g.day=d.day::date ORDER BY d.day`),
+      pool.query(`SELECT gt.coin_amount, gt.created_at, gt.gift_name, su.username AS sender_name, ru.username AS receiver_name, r.name AS room_name FROM gift_transactions gt JOIN users su ON su.id=gt.sender_id JOIN users ru ON ru.id=gt.receiver_id LEFT JOIN rooms r ON r.id=gt.room_id WHERE gt.status='success' ORDER BY gt.created_at DESC LIMIT 12`),
+      pool.query('SELECT 1')
+    ]);
+    const u=users.rows[0]||{}, r=rooms.rows[0]||{}, rm=roomMembers.rows[0]||{}, w=coins.rows[0]||{};
+    res.json({checked_at:new Date().toISOString(),metrics:{online_users:Number(u.online_users||0),active_rooms:Number(r.active_rooms||0),total_coins:Number(w.total_coins||0),total_diamonds:Number(w.total_diamonds||0),coin_sales:Number(sales.rows[0]?.coin_sales||0),host_income_diamonds:Number(hostIncome.rows[0]?.host_income_diamonds||0),total_users:Number(u.total_users||0),active_room_members:Number(rm.active_room_members||0),gift_coins_total:Number(giftTotal.rows[0]?.gift_coins||0)},services:{api:'online',postgres:'connected',livekit:process.env.LIVEKIT_URL?'configured':'not_configured',r2:(process.env.R2_ACCOUNT_ID&&process.env.R2_ACCESS_KEY_ID&&process.env.R2_SECRET_ACCESS_KEY)?'configured':'not_configured'},trends:trends.rows,activity:activity.rows});
+  } catch(error) { console.error('Admin dashboard overview failed:',error); res.status(500).json({message:'Could not load dashboard overview'}); }
+});
+
+app.get('/api/admin/audit-logs', authMiddleware, mainAdminMiddleware, async (req,res)=>{
+  try { await databaseInitPromise; const limit=Math.min(200,Math.max(1,Number(req.query.limit)||100)); const category=String(req.query.category||'').trim();
+    const values=[]; let where='TRUE'; if(category){values.push(category);where=`category=$${values.length}`;} values.push(limit);
+    const result=await pool.query(`SELECT id,actor_username,action,category,target_type,target_id,details,ip_address,created_at FROM admin_audit_logs WHERE ${where} ORDER BY created_at DESC LIMIT $${values.length}`,values);
+    res.json({logs:result.rows});
+  } catch(error){console.error('Admin audit log read failed:',error);res.status(500).json({message:'Could not load audit logs'});}
+});
+
+async function writeAdminAudit(req, action, category, targetType, targetId, details={}) {
+  try { await pool.query(`INSERT INTO admin_audit_logs(actor_admin_id,actor_username,action,category,target_type,target_id,details,ip_address) SELECT id,username,$2,$3,$4,$5,$6::jsonb,$7 FROM users WHERE id=$1`,[req.user.id,action,category,targetType||null,targetId==null?null:String(targetId),JSON.stringify(details),String(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'').slice(0,64)]); }
+  catch(error){ console.error('Admin audit write failed:',error); }
 }
 
 // -------------------------
@@ -2394,6 +2440,7 @@ app.post("/api/admin/coins/adjust", authMiddleware, mainAdminMiddleware, async (
     if(!changed.rowCount){await client.query("ROLLBACK");return res.status(409).json({message:"Insufficient user coin balance for deduction"});}
     const tx=await client.query(`INSERT INTO wallet_transactions(user_id,kind,currency,amount,balance_after,status,source,idempotency_key,details) VALUES($1,$2,'coin',$3,$4,'success','main_admin',$5,$6::jsonb) RETURNING id,created_at`,[user.id,action==="add"?"admin_coin_credit":"admin_coin_debit",delta,changed.rows[0].coins,key,JSON.stringify({actor_admin_id:req.user.id,public_uid:user.public_uid,reason,action})]);
     await client.query("COMMIT");
+    await writeAdminAudit(req, action==="add"?"coin_credit":"coin_debit", "transactions", "user", user.id, {public_uid:user.public_uid, amount, reason, transaction_id:tx.rows[0].id});
     res.status(201).json({message:action==="add"?"Coins added successfully":"Coins deducted successfully",transaction_id:tx.rows[0].id,created_at:tx.rows[0].created_at,user:{public_uid:user.public_uid,username:user.username,coins:changed.rows[0].coins},amount:delta});
   } catch(error) { await client.query("ROLLBACK"); if(error.code==="23505")return res.status(409).json({message:"This coin adjustment request was already processed"}); console.error("Main Admin coin adjustment failed:",error); res.status(500).json({message:"Could not adjust user coins"}); }
   finally {client.release();}
