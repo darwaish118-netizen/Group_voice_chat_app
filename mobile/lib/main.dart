@@ -12613,9 +12613,17 @@ SafeArea(
     child: LayoutBuilder(
     builder: (context, constraints) {
       final width = constraints.maxWidth;
-      final height = width * 724 / 2172;
-      final smallHitSize = width * 0.13;
-      final largeHitSize = width * 0.18;
+      // Compact bottom controls: six main buttons stay on the bottom row,
+      // while Game/Gift use their own narrow vertical asset on the right.
+      final rowWidth = width * 0.90;
+      final rowHeight = rowWidth * 280 / 1915;
+      final sideWidth = width * 0.18;
+      final sideHeight = sideWidth * 1.65;
+      final height = sideHeight > rowHeight ? sideHeight : rowHeight;
+      final smallHitSize = width * 0.105;
+      final largeHitSize = width * 0.12;
+      final rowCenterY = (height - rowHeight / 2) / height;
+      final sideCenterX = 1 - (sideWidth / 2 / width);
 
       Positioned hitTarget({
         required double x,
@@ -12642,17 +12650,34 @@ SafeArea(
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Image.asset(
-              'assets/mindo_room_bottom_buttons.png',
-              fit: BoxFit.contain,
-              alignment: Alignment.center,
+            Positioned(
+              left: 0,
+              bottom: 0,
+              width: rowWidth,
+              height: rowHeight,
+              child: Image.asset(
+                'assets/mindo_room_bottom_buttons.png',
+                fit: BoxFit.contain,
+                alignment: Alignment.bottomLeft,
+              ),
+            ),
+            Positioned(
+              right: 0,
+              bottom: 0,
+              width: sideWidth,
+              height: sideHeight,
+              child: Image.asset(
+                'assets/mindo_room_bottom_gift_game_buttons.png',
+                fit: BoxFit.contain,
+                alignment: Alignment.bottomRight,
+              ),
             ),
             // OFF-state glyphs are centered on the visible speaker/mic artwork,
             // independently of the transparent tap-target coordinates.
             if (!speakerOn)
               Positioned(
-                left: width * ((455 / 2172) + 0.01) - 12.6072,
-                top: height * (545 / 724 + 0.01) - 12.36,
+                left: rowWidth * (455 / 1915) - 12.6072,
+                top: height - rowHeight / 2 - 12.36,
                 width: 24.72,
                 height: 24.72,
                 child: IgnorePointer(
@@ -12699,8 +12724,8 @@ SafeArea(
               ),
             if (!microphoneOn)
               Positioned(
-                left: width * ((710 / 2172) + 0.02) - 12.6072,
-                top: height * (545 / 724 + 0.01) - 12.36,
+                left: rowWidth * (710 / 1915) - 12.6072,
+                top: height - rowHeight / 2 - 12.36,
                 width: 24.72,
                 height: 24.72,
                 child: IgnorePointer(
@@ -12745,24 +12770,24 @@ SafeArea(
                   ),
                 ),
               ),
-            hitTarget(x: 195 / 2172, y: 545 / 724, size: smallHitSize, onTap: _openRoomChat),
+            hitTarget(x: (rowWidth / width) * (195 / 1915), y: rowCenterY, size: smallHitSize, onTap: _openRoomChat),
             hitTarget(
-              x: 455 / 2172,
-              y: 545 / 724,
+              x: (rowWidth / width) * (455 / 1915),
+              y: rowCenterY,
               size: smallHitSize,
               onTap: _toggleRoomSpeaker,
             ),
             hitTarget(
-              x: 710 / 2172,
-              y: 545 / 724,
+              x: (rowWidth / width) * (710 / 1915),
+              y: rowCenterY,
               size: smallHitSize,
               onTap: _toggleRoomMicrophone,
             ),
-            hitTarget(x: 970 / 2172, y: 545 / 724, size: smallHitSize, onTap: _openEmojiPicker),
-            hitTarget(x: 1220 / 2172, y: 545 / 724, size: smallHitSize, onTap: _showSeatRequests),
+            hitTarget(x: (rowWidth / width) * (970 / 1915), y: rowCenterY, size: smallHitSize, onTap: _openEmojiPicker),
+            hitTarget(x: (rowWidth / width) * (1220 / 1915), y: rowCenterY, size: smallHitSize, onTap: _showSeatRequests),
             hitTarget(
-              x: 1475 / 2172,
-              y: 545 / 724,
+              x: (rowWidth / width) * (1475 / 1915),
+              y: rowCenterY,
               size: smallHitSize,
               onTap: () {
                 showModalBottomSheet(
@@ -12936,8 +12961,8 @@ SafeArea(
               },
             ),
             hitTarget(
-              x: 1830 / 2172,
-              y: 165 / 724,
+              x: sideCenterX,
+              y: (height - sideHeight * 0.75) / height,
               size: largeHitSize,
               onTap: () {
                 showDialog(
@@ -12960,8 +12985,8 @@ SafeArea(
               },
             ),
             hitTarget(
-              x: 1830 / 2172,
-              y: 510 / 724,
+              x: sideCenterX,
+              y: (height - sideHeight * 0.25) / height,
               size: largeHitSize,
               onTap: _openRoomGiftSheet,
             ),
