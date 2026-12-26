@@ -1806,15 +1806,20 @@ class MindoWelcomeVoice {
   Future<void> _initialize() async {
     if (_initialized) return;
 
+    // Configure the native speech engine before requesting playback. Keep
+    // voice discovery optional because some Android devices return no list
+    // until their speech-services data has finished loading.
     await _tts.setLanguage('en-US');
     await _tts.setSpeechRate(0.46);
     await _tts.setPitch(1.04);
     await _tts.setVolume(1.0);
     await _tts.awaitSpeakCompletion(true);
 
-    // Prefer an installed English female voice when Android exposes one.
     try {
-      final voices = await _tts.getVoices;
+      final voices = await _tts.getVoices.timeout(
+        const Duration(seconds: 3),
+        onTimeout: () => <dynamic>[],
+      );
       if (voices is List) {
         for (final item in voices) {
           if (item is Map) {
@@ -1823,17 +1828,15 @@ class MindoWelcomeVoice {
             final isEnglish = locale.toLowerCase().startsWith('en');
             final isFemale = name.toLowerCase().contains('female');
             if (isEnglish && isFemale && name.isNotEmpty && locale.isNotEmpty) {
-              await _tts.setVoice({
-                'name': name,
-                'locale': locale,
-              });
+              await _tts.setVoice({'name': name, 'locale': locale});
               break;
             }
           }
         }
       }
     } catch (e) {
-      debugPrint('MINDO welcome voice selection: $e');
+      // Use the device's default voice if optional voice selection fails.
+      debugPrint('MINDO welcome voice selection skipped: $e');
     }
 
     _initialized = true;
@@ -1845,15 +1848,23 @@ class MindoWelcomeVoice {
     try {
       await _initialize();
       await _tts.stop();
-      await _tts.speak(message);
+      // Give Android a moment to release any previous audio focus before TTS.
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      final result = await _tts.speak(message).timeout(
+        const Duration(seconds: 25),
+      );
+      debugPrint('MINDO welcome voice playback result: $result');
     } catch (e) {
-      debugPrint('MINDO welcome voice error: $e');
+      debugPrint('MINDO welcome voice playback failed: $e');
+      // Reset initialization so a later app entry can retry the TTS engine.
+      _initialized = false;
     } finally {
       _speaking = false;
     }
   }
 
-  Future<void> welcomeBack() => _speak('Welcome back to MINDO Voice Chat!');
+  Future<void> welcomeBack() =>
+      _speak('Welcome back to MINDO Voice Chat!');
 
   Future<void> firstWelcome() => _speak(
         "Welcome to MINDO Voice Chat! Thanks for joining us. We're happy to have you here!",
@@ -1898,7 +1909,7 @@ Future<void> checkLogin() async {
 
     if (savedToken != null && savedToken.isNotEmpty) {
       Future.delayed(
-        const Duration(milliseconds: 600),
+        const Duration(milliseconds: 1400),
         () => MindoWelcomeVoice.instance.welcomeBack(),
       );
     }
@@ -2048,7 +2059,7 @@ class _LoginScreenState
         ),
       );
       Future.delayed(
-        const Duration(milliseconds: 600),
+        const Duration(milliseconds: 1400),
         () => MindoWelcomeVoice.instance.welcomeBack(),
       );
     } catch (e) {
@@ -2783,7 +2794,7 @@ class _RegisterScreenState
         (route) => false,
       );
       Future.delayed(
-        const Duration(milliseconds: 600),
+        const Duration(milliseconds: 1400),
         () => MindoWelcomeVoice.instance.firstWelcome(),
       );
     } catch (e) {
@@ -12616,7 +12627,7 @@ SafeArea(
       // Compact bottom controls: six main buttons stay on the bottom row,
       // while Game/Gift use their own narrow vertical asset on the right.
       final rowWidth = width * 0.78; // Keep the six-button artwork at its current compact size.
-      final rowLeft = width * 0.10; // Shift the complete main-button PNG 10% to the right.
+      final rowLeft = width * 0.02; // Move the complete main-button PNG 8% left from its previous position.
       final rowHeight = rowWidth * 280 / 1915;
       final sideWidth = width * 0.18;
       final sideHeight = sideWidth * 1.65;
