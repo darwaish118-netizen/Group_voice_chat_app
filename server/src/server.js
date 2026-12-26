@@ -4304,7 +4304,7 @@ app.get("/api/themes/mindo", authMiddleware, async (req,res) => {
 app.get("/api/admin/themes/pending", authMiddleware, adminMiddleware, async (req,res) => {
   try {
     await databaseInitPromise;
-    const result = await pool.query(`SELECT t.id,t.title,t.validity_days,t.uploaded_at,t.moderation_status,u.username FROM room_themes t LEFT JOIN users u ON u.id=t.owner_user_id WHERE t.status='pending' ORDER BY t.uploaded_at ASC`);
+    const result = await pool.query(`SELECT t.id,t.title,t.validity_days,t.uploaded_at,t.moderation_status,t.media_key,u.username FROM room_themes t LEFT JOIN users u ON u.id=t.owner_user_id WHERE t.status='pending' ORDER BY t.uploaded_at ASC`);
     return res.json({themes: await Promise.all(result.rows.map(roomThemeRow))});
   } catch(error) { console.error("Pending themes load failed:",error); return res.status(500).json({message:"Could not load pending themes"}); }
 });
