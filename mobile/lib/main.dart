@@ -12320,8 +12320,13 @@ actions: [
           Expanded(
             child: Column(
               children: [
+                // Seat grid and chat share the available room height. The chat
+                // gets more space while its in-app keyboard is open; the seat
+                // grid remains independently scrollable for every seat mode.
                 Expanded(
-                  flex: 5,
+                  flex: _roomChatOpen
+                      ? (widget.seatCount >= 25 ? 3 : 4)
+                      : (widget.seatCount >= 25 ? 5 : 4),
                   child: GridView.builder(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -12573,42 +12578,26 @@ child: Column(
                 ),
                 // Keep the public room transcript mounted even when the keyboard
                 // and composer are dismissed. Only the composer visibility changes.
-                if (_roomChatOpen)
-                  Padding(
+                Expanded(
+                  // Never pin chat to a fixed 292px height: the composer and
+                  // custom keyboard need their own measured space, otherwise
+                  // the transcript is squeezed behind the keyboard.
+                  flex: _roomChatOpen ? 7 : 3,
+                  child: Padding(
                     padding: const EdgeInsets.fromLTRB(8, 3, 8, 0),
-                    child: SizedBox(
-                      height: 292,
-                      child: RoomChatSheet(
-                        key: _roomChatKey,
-                        token: widget.token,
-                        roomId: widget.roomId,
-                        showComposer: true,
-                        emojiMode: _roomCustomEmojiOpen,
-                        onToggleEmoji: () => setState(() => _roomCustomEmojiOpen = !_roomCustomEmojiOpen),
-                        onMessageSent: () {
-                          // Keep the custom keyboard open after a successful send.
-                        },
-                      ),
-                    ),
-                  )
-                else
-                  Expanded(
-                    flex: 2,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 3, 8, 0),
-                      child: RoomChatSheet(
-                        key: _roomChatKey,
-                        token: widget.token,
-                        roomId: widget.roomId,
-                        showComposer: false,
-                        emojiMode: false,
-                        onToggleEmoji: () => setState(() => _roomCustomEmojiOpen = !_roomCustomEmojiOpen),
-                        onMessageSent: () {
-                          // Keep the custom keyboard open after a successful send.
-                        },
-                      ),
+                    child: RoomChatSheet(
+                      key: _roomChatKey,
+                      token: widget.token,
+                      roomId: widget.roomId,
+                      showComposer: _roomChatOpen,
+                      emojiMode: _roomChatOpen && _roomCustomEmojiOpen,
+                      onToggleEmoji: () => setState(() => _roomCustomEmojiOpen = !_roomCustomEmojiOpen),
+                      onMessageSent: () {
+                        // Keep the custom keyboard open after a successful send.
+                      },
                     ),
                   ),
+                ),
               ],
             ),
           ),
