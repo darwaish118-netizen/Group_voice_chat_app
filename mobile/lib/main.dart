@@ -9879,7 +9879,8 @@ class RoomChatSheet extends StatefulWidget {
   final bool showComposer;
   final bool emojiMode;
   final VoidCallback onToggleEmoji;
-  const RoomChatSheet({super.key, required this.token, required this.roomId, required this.showComposer, required this.emojiMode, required this.onToggleEmoji, this.onMessageSent});
+  final VoidCallback? onTapOutside;
+  const RoomChatSheet({super.key, required this.token, required this.roomId, required this.showComposer, required this.emojiMode, required this.onToggleEmoji, this.onMessageSent, this.onTapOutside});
   @override
   State<RoomChatSheet> createState() => _RoomChatSheetState();
 }
@@ -9891,7 +9892,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
   final List<Map<String, dynamic>> _messages = [];
   Timer? _poll;
   bool _loading = true;
-  bool _sending = false;
+  final List<Map<String, dynamic>> _pendingMessages = [];
   String? _error;
 
   @override
@@ -9918,14 +9919,15 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e)).toList();
       if (!mounted) return;
-      final changed = rows.length != _messages.length ||
-          (rows.isNotEmpty && _messages.isNotEmpty &&
-           rows.last['id']?.toString() != _messages.last['id']?.toString());
-      // Avoid rebuilding the entire custom keyboard on every unchanged
-      // two-second chat poll. Rebuild only when messages/state actually change.
+      // Keep optimistic local sends visible until the server confirms them.
+      final visibleRows = <Map<String, dynamic>>[...rows, ..._pendingMessages];
+      final changed = visibleRows.length != _messages.length ||
+          (visibleRows.isNotEmpty && _messages.isNotEmpty &&
+           visibleRows.last['id']?.toString() != _messages.last['id']?.toString());
+      // Avoid rebuilding the entire custom keyboard on every unchanged poll.
       if (changed || initial || _loading || _error != null) {
         setState(() {
-          _messages..clear()..addAll(rows);
+          _messages..clear()..addAll(visibleRows);
           _loading = false;
           _error = null;
         });
@@ -9947,22 +9949,44 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
 
   Future<void> _send() async {
     final body = _controller.text.trim();
-    if (body.isEmpty || _sending) return;
-    _sending = true;
+    if (body.isEmpty) return;
+
+    // Clear the composer and show the message immediately. Network latency must
+    // not make the keyboard or send button feel stuck.
+    final localId = 'local-${DateTime.now().microsecondsSinceEpoch}';
+    final optimistic = <String, dynamic>{
+      'id': localId,
+      'body': body,
+      'sender_name': 'You',
+      'sender_avatar': '',
+      '_pending': true,
+    };
+    _controller.clear();
+    _pendingMessages.add(optimistic);
+    if (mounted) {
+      setState(() => _messages.add(optimistic));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
+      });
+    }
+
     try {
       await api.sendRoomChatMessage(widget.token, widget.roomId, body);
-      _controller.clear();
+      _pendingMessages.removeWhere((m) => m['id'] == localId);
       await _load();
       if (mounted) widget.onMessageSent?.call();
     } catch (e) {
+      _pendingMessages.removeWhere((m) => m['id'] == localId);
       if (mounted) {
+        setState(() => _messages.removeWhere((m) => m['id'] == localId));
+        // Restore the text only if the user has not started composing another
+        // message while this request was in flight.
+        if (_controller.text.isEmpty) _controller.text = body;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(e.toString().replaceFirst('Exception: ', '')),
           backgroundColor: const Color(0xFF8F173C),
         ));
       }
-    } finally {
-      _sending = false;
     }
   }
 
@@ -10031,7 +10055,8 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
   }) {
     return Expanded(
       flex: flex,
-      child: Padding(
+      child: RepaintBoundary(
+        child: Padding(
         padding: const EdgeInsets.all(2.5),
         child: Container(
           decoration: BoxDecoration(
@@ -10078,6 +10103,9 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
               child: InkWell(
                 borderRadius: BorderRadius.circular(11),
                 onTap: onTap,
+                splashFactory: NoSplash.splashFactory,
+                highlightColor: Colors.transparent,
+                enableFeedback: false,
                 child: SizedBox(
                   height: 45,
                   child: Center(
@@ -10108,6 +10136,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
             ),
           ),
         ),
+      ),
       ),
     );
   }
@@ -10356,7 +10385,9 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
                   ),
           ),
           if (widget.showComposer)
-            Container(
+            TapRegion(
+              onTapOutside: (_) => widget.onTapOutside?.call(),
+              child: Container(
               width: double.infinity,
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
@@ -10429,7 +10460,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
                           ),
                         ),
                         IconButton(
-                          onPressed: _sending ? null : _send,
+                          onPressed: _send,
                           icon: const Icon(
                             Icons.send_rounded,
                             color: Color(0xFFFFD400),
@@ -10442,6 +10473,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
                 ),
                 _mindoKeyboard(),
               ]),
+            ),
             ),
         ],
       ),
@@ -12335,16 +12367,22 @@ actions: [
                 // gets more space while its in-app keyboard is open; the seat
                 // grid remains independently scrollable for every seat mode.
                 Expanded(
-                  flex: _roomChatOpen
-                      ? (widget.seatCount >= 25 ? 3 : 4)
-                      : (widget.seatCount >= 25 ? 5 : 4),
+                  // Allocate enough vertical room for the actual number of
+                  // five-column seat rows. This keeps the transcript directly
+                  // beneath the final row for 5/10/15/20/25/30-seat rooms.
+                  flex: (((widget.seatCount + 4) ~/ 5) * 2 +
+                      (widget.seatCount >= 25 ? 2 : 0)).clamp(2, 14).toInt(),
                   child: GridView.builder(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 5,
                 crossAxisSpacing: 4,
-                mainAxisSpacing: 6,
-                childAspectRatio: 0.72,
+                mainAxisSpacing: 4,
+                childAspectRatio: widget.seatCount >= 25
+                    ? 0.95
+                    : widget.seatCount >= 15
+                        ? 0.88
+                        : 0.72,
               ),
               itemCount: widget.seatCount,
               itemBuilder:
@@ -12557,7 +12595,7 @@ child: Column(
     ),
     // Keep the username below the full speaking-wave diameter.
     // This reserved gap is constant, so the name never jumps when speaking starts/stops.
-    const SizedBox(height: 24),
+    SizedBox(height: widget.seatCount >= 20 ? 8 : widget.seatCount >= 15 ? 12 : 24),
     Text(
       (() {
         if (blockedSeatNumbers.contains(index + 1)) return 'Locked';
@@ -12590,10 +12628,9 @@ child: Column(
                 // Keep the public room transcript mounted even when the keyboard
                 // and composer are dismissed. Only the composer visibility changes.
                 Expanded(
-                  // Never pin chat to a fixed 292px height: the composer and
-                  // custom keyboard need their own measured space, otherwise
-                  // the transcript is squeezed behind the keyboard.
-                  flex: _roomChatOpen ? 7 : 3,
+                  // Keep a stable chat share while the seat grid above grows
+                  // according to its actual row count.
+                  flex: _roomChatOpen ? 7 : 6,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(8, 3, 8, 0),
                     child: RoomChatSheet(
@@ -12606,6 +12643,7 @@ child: Column(
                       onMessageSent: () {
                         // Keep the custom keyboard open after a successful send.
                       },
+                      onTapOutside: _closeRoomChatInput,
                     ),
                   ),
                 ),
