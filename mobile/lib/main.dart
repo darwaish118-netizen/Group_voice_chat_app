@@ -12629,13 +12629,13 @@ SafeArea(
       final rowWidth = width * 0.78; // Keep the six-button artwork at its current compact size.
       final rowLeft = width * 0.02; // Move the complete main-button PNG 8% left from its previous position.
       final rowHeight = rowWidth * 280 / 1915;
-      final sideWidth = width * 0.18;
+      final sideWidth = width * 0.18 * 1.02; // Game/Gift artwork 2% larger.
       final sideHeight = sideWidth * 1.65;
       final height = sideHeight > rowHeight ? sideHeight : rowHeight;
       final smallHitSize = width * 0.105;
       final largeHitSize = width * 0.12;
       final rowCenterY = (height - rowHeight / 2) / height;
-      final sideCenterX = 1 - (sideWidth / 2 / width);
+      final sideCenterX = 1 - (sideWidth / 2 / width) - 0.02; // Keep Game/Gift tap targets aligned after shifting 2% left.
 
       Positioned hitTarget({
         required double x,
@@ -12674,7 +12674,7 @@ SafeArea(
               ),
             ),
             Positioned(
-              right: 0,
+              right: width * 0.02,
               bottom: 0,
               width: sideWidth,
               height: sideHeight,
@@ -12688,7 +12688,7 @@ SafeArea(
             // independently of the transparent tap-target coordinates.
             if (!speakerOn)
               Positioned(
-                left: rowLeft + rowWidth * 0.255 - 12.6072,
+                left: rowLeft + rowWidth * 0.255 - 12.6072 - width * 0.02,
                 top: height - rowHeight / 2 - 12.36,
                 width: 24.72,
                 height: 24.72,
@@ -12736,7 +12736,7 @@ SafeArea(
               ),
             if (!microphoneOn)
               Positioned(
-                left: rowLeft + rowWidth * 0.420 - 12.6072,
+                left: rowLeft + rowWidth * 0.420 - 12.6072 - width * 0.02,
                 top: height - rowHeight / 2 - 12.36,
                 width: 24.72,
                 height: 24.72,
