@@ -12615,7 +12615,8 @@ SafeArea(
       final width = constraints.maxWidth;
       // Compact bottom controls: six main buttons stay on the bottom row,
       // while Game/Gift use their own narrow vertical asset on the right.
-      final rowWidth = width * 0.78; // Smaller six-button row; leaves clear space for Game/Gift on the right.
+      final rowWidth = width * 0.78; // Keep the six-button artwork at its current compact size.
+      final rowLeft = width * 0.10; // Shift the complete main-button PNG 10% to the right.
       final rowHeight = rowWidth * 280 / 1915;
       final sideWidth = width * 0.18;
       final sideHeight = sideWidth * 1.65;
@@ -12651,7 +12652,7 @@ SafeArea(
           fit: StackFit.expand,
           children: [
             Positioned(
-              left: 0,
+              left: rowLeft,
               bottom: 0,
               width: rowWidth,
               height: rowHeight,
@@ -12676,7 +12677,7 @@ SafeArea(
             // independently of the transparent tap-target coordinates.
             if (!speakerOn)
               Positioned(
-                left: rowWidth * (455 / 1915) - 12.6072,
+                left: rowLeft + rowWidth * 0.255 - 12.6072,
                 top: height - rowHeight / 2 - 12.36,
                 width: 24.72,
                 height: 24.72,
@@ -12724,7 +12725,7 @@ SafeArea(
               ),
             if (!microphoneOn)
               Positioned(
-                left: rowWidth * (710 / 1915) - 12.6072,
+                left: rowLeft + rowWidth * 0.420 - 12.6072,
                 top: height - rowHeight / 2 - 12.36,
                 width: 24.72,
                 height: 24.72,
@@ -12770,23 +12771,23 @@ SafeArea(
                   ),
                 ),
               ),
-            hitTarget(x: (rowWidth / width) * (195 / 1915), y: rowCenterY, size: smallHitSize, onTap: _openRoomChat),
+            hitTarget(x: (rowLeft + rowWidth * 0.090) / width, y: rowCenterY, size: smallHitSize, onTap: _openRoomChat),
             hitTarget(
-              x: (rowWidth / width) * (455 / 1915),
+              x: (rowLeft + rowWidth * 0.255) / width,
               y: rowCenterY,
               size: smallHitSize,
               onTap: _toggleRoomSpeaker,
             ),
             hitTarget(
-              x: (rowWidth / width) * (710 / 1915),
+              x: (rowLeft + rowWidth * 0.420) / width,
               y: rowCenterY,
               size: smallHitSize,
               onTap: _toggleRoomMicrophone,
             ),
-            hitTarget(x: (rowWidth / width) * (970 / 1915), y: rowCenterY, size: smallHitSize, onTap: _openEmojiPicker),
-            hitTarget(x: (rowWidth / width) * (1220 / 1915), y: rowCenterY, size: smallHitSize, onTap: _showSeatRequests),
+            hitTarget(x: (rowLeft + rowWidth * 0.590) / width, y: rowCenterY, size: smallHitSize, onTap: _openEmojiPicker),
+            hitTarget(x: (rowLeft + rowWidth * 0.755) / width, y: rowCenterY, size: smallHitSize, onTap: _showSeatRequests),
             hitTarget(
-              x: (rowWidth / width) * (1475 / 1915),
+              x: (rowLeft + rowWidth * 0.920) / width,
               y: rowCenterY,
               size: smallHitSize,
               onTap: () {
