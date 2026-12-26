@@ -12374,7 +12374,7 @@ actions: [
                       (widget.seatCount >= 25 ? 2 : 0)).clamp(2, 14).toInt(),
                   child: GridView.builder(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 5,
                 crossAxisSpacing: 4,
                 mainAxisSpacing: 4,
