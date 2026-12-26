@@ -12615,7 +12615,7 @@ SafeArea(
       final width = constraints.maxWidth;
       // Compact bottom controls: six main buttons stay on the bottom row,
       // while Game/Gift use their own narrow vertical asset on the right.
-      final rowWidth = width * 0.90;
+      final rowWidth = width * 0.78; // Smaller six-button row; leaves clear space for Game/Gift on the right.
       final rowHeight = rowWidth * 280 / 1915;
       final sideWidth = width * 0.18;
       final sideHeight = sideWidth * 1.65;
