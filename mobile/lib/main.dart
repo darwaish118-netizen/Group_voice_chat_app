@@ -9881,12 +9881,15 @@ class _MindoRoomChatWordLimitFormatter extends TextInputFormatter {
 class RoomChatSheet extends StatefulWidget {
   final String token;
   final String roomId;
+  final String selectedFeed;
+  final List<Map<String, dynamic>> giftEvents;
+  final String systemNotice;
   final VoidCallback? onMessageSent;
   final bool showComposer;
   final bool emojiMode;
   final VoidCallback onToggleEmoji;
   final VoidCallback? onTapOutside;
-  const RoomChatSheet({super.key, required this.token, required this.roomId, required this.showComposer, required this.emojiMode, required this.onToggleEmoji, this.onMessageSent, this.onTapOutside});
+  const RoomChatSheet({super.key, required this.token, required this.roomId, required this.selectedFeed, required this.giftEvents, required this.systemNotice, required this.showComposer, required this.emojiMode, required this.onToggleEmoji, this.onMessageSent, this.onTapOutside});
   @override
   State<RoomChatSheet> createState() => _RoomChatSheetState();
 }
@@ -10384,6 +10387,66 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
     final name = m['is_me'] == true
         ? 'Me'
         : (m['sender_name'] ?? 'MINDO User').toString();
+
+    // Gift history follows the supplied room reference: rainbow sender and
+    // receiver names on the first line, gift title on the second line, and
+    // a static 40x40 gift image at the far right. Live gift animation remains
+    // handled separately by RoomGiftAnimation.
+    if (m['is_gift'] == true) {
+      final receiver = (m['receiver_name'] ?? '').toString();
+      final giftName = (m['gift_name'] ?? 'Gift').toString();
+      final quantity = (m['quantity'] ?? 1).toString();
+      final quantityValue = int.tryParse(quantity) ?? 1;
+      final quantityText = quantityValue > 1 ? ' ×$quantityValue' : ' ×1';
+      final giftImage = (m['gift_image'] ?? '').toString().trim();
+      final fallbackEmoji = (m['gift_emoji'] ?? '🎁').toString();
+      const historyFontSize = 16.0;
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 3),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 5,
+              runSpacing: 2,
+              children: [
+                AnimatedRainbowText(text: name, fontSize: historyFontSize,
+                  fontWeight: FontWeight.w900, boxHeight: 22),
+                const Text('send', style: TextStyle(color: Color(0xFF35DDEB),
+                  fontSize: historyFontSize, fontWeight: FontWeight.w700)),
+                AnimatedRainbowText(text: receiver, fontSize: historyFontSize,
+                  fontWeight: FontWeight.w900, boxHeight: 22),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Text('$giftName$quantityText', softWrap: true,
+                    style: const TextStyle(color: Color(0xFFFF36C9),
+                      fontSize: historyFontSize, fontWeight: FontWeight.w800,
+                      height: 1.2, shadows: [Shadow(color: Colors.black54, blurRadius: 2)])),
+                ),
+                const SizedBox(width: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(5),
+                  child: giftImage.startsWith('http')
+                    ? Image.network(giftImage, width: 40, height: 40, fit: BoxFit.contain,
+                        errorBuilder: (_, __, ___) => SizedBox(width: 40, height: 40,
+                          child: Center(child: Text(fallbackEmoji, style: const TextStyle(fontSize: 27)))))
+                    : SizedBox(width: 40, height: 40,
+                        child: Center(child: Text(fallbackEmoji, style: const TextStyle(fontSize: 27)))),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
     final isRoyalBubble = _activeChatBubbleKey.toLowerCase().contains('royal');
     final isVipBubble = _activeChatBubbleKey.toLowerCase().contains('vip');
     final bubbleBorderColors = isRoyalBubble
@@ -10515,9 +10578,47 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
     );
   }
 
+  List<Map<String, dynamic>> _visibleFeedItems() {
+    final items = <Map<String, dynamic>>[];
+    final notice = widget.systemNotice.trim();
+    if (notice.isNotEmpty) {
+      items.add({'id': 'mindo-system-notice', 'body': notice, 'sender_name': 'MINDO', 'sender_avatar': '', 'is_system': true});
+    }
+    if (widget.selectedFeed != 'Gift') {
+      items.addAll(_messages.map((m) => {...m, '_feed_type': 'chat'}));
+    }
+    if (widget.selectedFeed != 'Chat') {
+      items.addAll(widget.giftEvents.map((event) {
+        final sender = (event['sender_name'] ?? event['sender_username'] ?? 'Someone').toString();
+        final receiver = (event['receiver_name'] ?? event['receiver_username'] ?? 'the room').toString();
+        final gift = (event['gift_name'] ?? event['name'] ?? 'a gift').toString();
+        final quantity = (int.tryParse('${event['quantity'] ?? 1}') ?? 1).clamp(1, 999999);
+        final explicitEmoji = (event['gift_emoji'] ?? event['emoji'] ?? '').toString().trim();
+        final giftEmoji = explicitEmoji.isNotEmpty
+            ? explicitEmoji
+            : (gift.toLowerCase().contains('rose') ? '🌹' : '🎁');
+        final quantityText = quantity > 1 ? ' ×$quantity' : '';
+        return <String, dynamic>{
+          'id': 'gift-${event['id'] ?? event.hashCode}',
+          'body': 'sent $gift $giftEmoji$quantityText to $receiver',
+          'sender_name': sender,
+          'sender_avatar': (event['sender_avatar'] ?? event['sender_avatar_url'] ?? '').toString(),
+          'receiver_name': receiver,
+          'gift_name': gift,
+          'quantity': quantity,
+          'gift_image': (event['gift_image'] ?? event['image_url'] ?? event['gift_image_url'] ?? '').toString(),
+          'gift_emoji': giftEmoji,
+          'is_gift': true,
+          '_feed_type': 'gift',
+        };
+      }));
+    }
+    return items;
+  }
+
   @override
   Widget build(BuildContext context) {
-    // Room messages are rendered in the room itself; the composer remains
+    // Room messages are rendered in the room itself; the composer remains the composer remains
     // the final child so it sits directly against the keyboard edge.
     return Material(
       color: Colors.transparent,
@@ -10539,8 +10640,11 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
                         controller: _scroll,
                         shrinkWrap: true,
                         padding: const EdgeInsets.fromLTRB(8, 3, 8, 0),
-                        itemCount: _messages.length,
-                        itemBuilder: (context, index) => _row(_messages[index]),
+                        itemCount: _visibleFeedItems().length,
+                        itemBuilder: (context, index) {
+                          final item = _visibleFeedItems()[index];
+                          return _row(item);
+                        },
                       ),
                     ),
                   ),
@@ -10695,6 +10799,9 @@ class _VoiceRoomScreenState
   bool _giftEventsInitialized = false;
   final Set<String> _seenGiftEventIds = <String>{};
   final List<Map<String, dynamic>> _giftEventQueue = <Map<String, dynamic>>[];
+  final List<Map<String, dynamic>> _roomGiftFeed = <Map<String, dynamic>>[];
+  String _roomFeedTab = 'All';
+  String _roomSystemNotice = 'Welcome to MINDO! Enjoy your time in the room.';
   Map<String, dynamic>? _activeGiftEvent;
   final AudioPlayer _giftAudioPlayer = AudioPlayer();
   int _lastReactionId = 0;
@@ -11653,12 +11760,24 @@ Future<void> loadRoomMembers() async {
       // Seed recent events on room entry; do not replay gifts sent before joining.
       if (!_giftEventsInitialized) {
         _giftEventsInitialized = true;
+        if (mounted && rawEvents.isNotEmpty) {
+          final history = rawEvents.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+          setState(() {
+            _roomGiftFeed
+              ..clear()
+              ..addAll(history.take(100));
+          });
+        }
         while (_seenGiftEventIds.length > 300) {
           _seenGiftEventIds.remove(_seenGiftEventIds.first);
         }
         return;
       }
       if (fresh.isEmpty || !mounted) return;
+      setState(() {
+        _roomGiftFeed.insertAll(0, fresh);
+        if (_roomGiftFeed.length > 100) _roomGiftFeed.removeRange(100, _roomGiftFeed.length);
+      });
       // Events arrive newest-first; queue them chronologically so every
       // selected recipient receives an individual room notification.
       _giftEventQueue.addAll(fresh.reversed);
@@ -12777,6 +12896,32 @@ child: Column(
               },
             ),
                 ),
+                // Compact text-only activity filters sit directly beneath the last seat row.
+                Padding(
+                  padding: const EdgeInsets.only(left: 2, right: 8, top: 3, bottom: 1),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: ['All', 'Chat', 'Gift'].map((tab) {
+                      final selected = _roomFeedTab == tab;
+                      return AnimatedContainer(
+                        duration: const Duration(milliseconds: 300),
+                        curve: Curves.easeInOut,
+                        margin: const EdgeInsets.only(right: 17),
+                        child: InkWell(
+                          onTap: () => setState(() => _roomFeedTab = tab),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 1),
+                            child: Text(tab, style: TextStyle(
+                              color: selected ? const Color(0xFFFFD36A) : Colors.white70,
+                              fontSize: 11,
+                              fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                            )),
+                          ),
+                        ),
+                      );
+                    }).toList()),
+                  ),
+                ),
                 // Keep the public room transcript mounted even when the keyboard
                 // and composer are dismissed. Only the composer visibility changes.
                 Expanded(
@@ -12789,6 +12934,9 @@ child: Column(
                       key: _roomChatKey,
                       token: widget.token,
                       roomId: widget.roomId,
+                      selectedFeed: _roomFeedTab,
+                      giftEvents: _roomGiftFeed,
+                      systemNotice: _roomSystemNotice,
                       showComposer: _roomChatOpen,
                       emojiMode: _roomChatOpen && _roomCustomEmojiOpen,
                       onToggleEmoji: () => setState(() => _roomCustomEmojiOpen = !_roomCustomEmojiOpen),
