@@ -613,6 +613,41 @@ await pool.query(`
     expires_at TIMESTAMPTZ, UNIQUE(user_id, theme_id)
   )`);
 
+  // Every account receives the permanent MINDO default chat bubble. Temporary
+  // VIP/purchased entitlements override it; expired overrides are ignored so
+  // the permanent default automatically becomes active again.
+  await pool.query(`CREATE TABLE IF NOT EXISTS user_chat_bubble_entitlements (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    bubble_key VARCHAR(80) NOT NULL,
+    source VARCHAR(16) NOT NULL CHECK (source IN ('default','vip','purchase','admin')),
+    starts_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    granted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb
+  )`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS user_chat_bubble_active_idx
+    ON user_chat_bubble_entitlements(user_id, active, starts_at, expires_at, granted_at DESC)`);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS user_chat_bubble_default_once_idx
+    ON user_chat_bubble_entitlements(user_id) WHERE source='default'`);
+  await pool.query(`CREATE OR REPLACE FUNCTION assign_default_chat_bubble_to_new_user() RETURNS TRIGGER AS $$
+    BEGIN
+      INSERT INTO user_chat_bubble_entitlements(user_id,bubble_key,source,expires_at)
+      VALUES(NEW.id,'mindo_default','default',NULL)
+      ON CONFLICT DO NOTHING;
+      RETURN NEW;
+    END;
+  $$ LANGUAGE plpgsql`);
+  await pool.query(`DROP TRIGGER IF EXISTS users_default_chat_bubble_trigger ON users`);
+  await pool.query(`CREATE TRIGGER users_default_chat_bubble_trigger
+    AFTER INSERT ON users FOR EACH ROW EXECUTE FUNCTION assign_default_chat_bubble_to_new_user()`);
+  // Backfill accounts that existed before this feature was deployed.
+  await pool.query(`INSERT INTO user_chat_bubble_entitlements(user_id,bubble_key,source,expires_at)
+    SELECT u.id,'mindo_default','default',NULL FROM users u
+    WHERE NOT EXISTS (SELECT 1 FROM user_chat_bubble_entitlements e WHERE e.user_id=u.id AND e.source='default')
+    ON CONFLICT DO NOTHING`);
+
   console.log("Database initialized.");
 }
 
@@ -680,6 +715,53 @@ async function mainAdminMiddleware(req, res, next) {
     res.status(500).json({ message: "Could not verify Main Admin access" });
   }
 }
+
+// Resolve the user's current chat bubble. Active VIP/purchased grants override
+// the permanent default; an expired grant is automatically skipped.
+app.get("/api/me/chat-bubble", authMiddleware, async (req, res) => {
+  if (!pool) return res.status(503).json({ message: "Database is not configured" });
+  try {
+    const result = await pool.query(`
+      SELECT bubble_key, source, expires_at, granted_at
+      FROM user_chat_bubble_entitlements
+      WHERE user_id=$1 AND active=TRUE AND starts_at<=NOW()
+        AND (expires_at IS NULL OR expires_at>NOW())
+      ORDER BY granted_at DESC
+      LIMIT 1
+    `, [req.user.id]);
+    const selected = result.rows[0] || { bubble_key: 'mindo_default', source: 'default', expires_at: null };
+    res.json({ bubble: selected, using_default: selected.source === 'default' });
+  } catch (error) {
+    console.error("Chat bubble entitlement lookup failed:", error);
+    res.status(500).json({ message: "Could not load chat bubble" });
+  }
+});
+
+// Main Admin grant endpoint for VIP/shop purchase integrations. The purchase
+// and VIP checkout flows can call the same table/helper when those flows are
+// connected; ordinary clients cannot grant themselves an entitlement.
+app.post("/api/admin/chat-bubbles/grant", authMiddleware, mainAdminMiddleware, async (req, res) => {
+  const userId = String(req.body?.user_id || '').trim();
+  const bubbleKey = String(req.body?.bubble_key || '').trim();
+  const source = String(req.body?.source || '').trim();
+  const durationDays = Number(req.body?.duration_days);
+  if (!/^[0-9a-f-]{36}$/i.test(userId) || !/^[a-z0-9_-]{2,80}$/i.test(bubbleKey) || !['vip','purchase','admin'].includes(source) || !Number.isInteger(durationDays) || durationDays < 1 || durationDays > 3650) {
+    return res.status(400).json({ message: "Provide user_id, bubble_key, source (vip/purchase/admin), and duration_days (1-3650)" });
+  }
+  try {
+    const target = await pool.query(`SELECT id FROM users WHERE id=$1`, [userId]);
+    if (!target.rowCount) return res.status(404).json({ message: "User not found" });
+    const result = await pool.query(`
+      INSERT INTO user_chat_bubble_entitlements(user_id,bubble_key,source,starts_at,expires_at,metadata)
+      VALUES($1,$2,$3,NOW(),NOW()+($4::text || ' days')::interval,$5::jsonb)
+      RETURNING id,user_id,bubble_key,source,starts_at,expires_at
+    `, [userId,bubbleKey,source,durationDays,JSON.stringify({granted_by:req.user.id})]);
+    res.status(201).json({ message: "Temporary chat bubble activated", entitlement: result.rows[0] });
+  } catch (error) {
+    console.error("Chat bubble grant failed:", error);
+    res.status(500).json({ message: "Could not grant chat bubble" });
+  }
+});
 
 // -------------------------
 // Main Admin dashboard overview and audit history
@@ -1471,7 +1553,7 @@ app.get("/api/rooms/:roomId/chat/messages", authMiddleware, async (req, res) => 
     const enteredAt = new Date(membership.rows[0].entered_at).getTime();
     const messages = getEphemeralRoomChat(req.params.roomId)
       .filter(m => m._createdMs >= enteredAt)
-      .map(({ _createdMs, ...m }) => m);
+      .map(({ _createdMs, ...m }) => ({ ...m, is_me: m.sender_id === req.user.id }));
     res.json({ messages });
   } catch (error) {
     console.error("Room chat load failed:", error);
