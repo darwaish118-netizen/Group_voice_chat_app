@@ -10415,8 +10415,8 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
           Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 5, runSpacing: 3, children: [
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 135),
-              child: AnimatedRainbowText(text: name, fontSize: 13,
-                fontWeight: FontWeight.w900, boxHeight: 18),
+              child: AnimatedRainbowText(text: name, fontSize: 16,
+                fontWeight: FontWeight.w900, boxHeight: 22),
             ),
             _level('W ${m['wealth_level'] ?? 1}', m['wealth_level_icon_url']?.toString(),
               const Color(0xFFC18BFF)),
@@ -10527,17 +10527,21 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
           Expanded(
             child: _loading && _messages.isEmpty
                 ? const SizedBox.shrink()
-                : Align(
-                    // Anchor a short transcript to the bottom of its viewport,
-                    // so the newest bubble sits close to the bottom controls.
-                    // When messages overflow, the list remains scrollable.
-                    alignment: Alignment.bottomCenter,
-                    child: ListView.builder(
-                      controller: _scroll,
-                      shrinkWrap: true,
-                      padding: const EdgeInsets.fromLTRB(8, 3, 8, 0),
-                      itemCount: _messages.length,
-                      itemBuilder: (context, index) => _row(_messages[index]),
+                : Transform.translate(
+                    // The bottom control artwork is the next sibling below this
+                    // chat viewport. Nudge the transcript down when the composer
+                    // is closed so the final bubble sits closer to those controls.
+                    // Keep the keyboard-open layout unchanged.
+                    offset: Offset(0, widget.showComposer ? 0 : 38),
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: ListView.builder(
+                        controller: _scroll,
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.fromLTRB(8, 3, 8, 0),
+                        itemCount: _messages.length,
+                        itemBuilder: (context, index) => _row(_messages[index]),
+                      ),
                     ),
                   ),
           ),
