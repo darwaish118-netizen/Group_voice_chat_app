@@ -9908,6 +9908,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
     super.initState();
     _load(initial: true);
     _loadChatBubbleEntitlement();
+    _loadKeyboardTheme();
     _poll = Timer.periodic(const Duration(seconds: 2), (_) => _load());
     // Re-check periodically so an expired VIP/purchased bubble falls back to
     // the permanent default even while the user remains inside a room.
@@ -10023,6 +10024,32 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
   bool _symbols = false;
   bool _shift = true;
   String _keyboardLanguage = 'English';
+  // 0 = Neon Purple, 1 = Royal Black/Gold, 2 = Royal Sapphire/Gold.
+  int _keyboardThemeIndex = 0;
+  bool get _royalKeyboardTheme => _keyboardThemeIndex == 1;
+  bool get _sapphireKeyboardTheme => _keyboardThemeIndex == 2;
+
+  Future<void> _loadKeyboardTheme() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedIndex = prefs.getInt('mindo_room_keyboard_theme_index')
+          ?? ((prefs.getBool('mindo_room_keyboard_royal_theme') ?? false) ? 1 : 0);
+      final safeIndex = savedIndex.clamp(0, 2);
+      if (mounted && safeIndex != _keyboardThemeIndex) {
+        setState(() => _keyboardThemeIndex = safeIndex);
+      }
+    } catch (e) { debugPrint('MINDO keyboard theme load failed: $e'); }
+  }
+
+  Future<void> _toggleKeyboardTheme() async {
+    final next = (_keyboardThemeIndex + 1) % 3;
+    setState(() => _keyboardThemeIndex = next);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt('mindo_room_keyboard_theme_index', next);
+      await prefs.setBool('mindo_room_keyboard_royal_theme', next == 1);
+    } catch (e) { debugPrint('MINDO keyboard theme save failed: $e'); }
+  }
 
   void _cycleKeyboardLanguage() {
     setState(() {
@@ -10088,28 +10115,21 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(13),
-            gradient: const LinearGradient(
+            gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [
-                Color(0xFFFF36D2),
-                Color(0xFF4B7BFF),
-                Color(0xFF00F0A8),
-                Color(0xFFFFD43B),
-              ],
+              colors: _royalKeyboardTheme
+                  ? const [Color(0xFFFFE7A0), Color(0xFFC88924), Color(0xFFFFD76A)]
+                  : _sapphireKeyboardTheme
+                      ? const [Color(0xFFFFE6A0), Color(0xFFB87922), Color(0xFFFFD45C), Color(0xFF39BFFF)]
+                      : const [Color(0xFFFF36D2), Color(0xFF4B7BFF), Color(0xFF00F0A8), Color(0xFFFFD43B)],
             ),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFFFF22D3).withOpacity(.20),
-                blurRadius: 8,
-                spreadRadius: .4,
-              ),
-              BoxShadow(
-                color: const Color(0xFF00C8FF).withOpacity(.12),
-                blurRadius: 12,
-                spreadRadius: .5,
-              ),
-            ],
+            boxShadow: _royalKeyboardTheme || _sapphireKeyboardTheme
+                ? [BoxShadow(color: (_sapphireKeyboardTheme ? const Color(0xFF19AFFF) : const Color(0xFFFFC34D)).withOpacity(.24), blurRadius: 8, spreadRadius: .4)]
+                : [
+                    BoxShadow(color: const Color(0xFFFF22D3).withOpacity(.20), blurRadius: 8, spreadRadius: .4),
+                    BoxShadow(color: const Color(0xFF00C8FF).withOpacity(.12), blurRadius: 12, spreadRadius: .5),
+                  ],
           ),
           padding: const EdgeInsets.all(2),
           child: Material(
@@ -10117,14 +10137,16 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
             borderRadius: BorderRadius.circular(11),
             child: Ink(
               decoration: BoxDecoration(
-                color: brand ? const Color(0xFF210B36) : _mindoKeyboardKey,
+                color: _royalKeyboardTheme ? const Color(0xFF100817) : _sapphireKeyboardTheme ? const Color(0xFF06152F) : (brand ? const Color(0xFF210B36) : _mindoKeyboardKey),
                 borderRadius: BorderRadius.circular(11),
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: brand
-                      ? const [Color(0xFF2C0A3F), Color(0xFF120923)]
-                      : const [Color(0xFF21102F), Color(0xFF10091D)],
+                  colors: _royalKeyboardTheme
+                      ? (brand ? const [Color(0xFF321B31), Color(0xFF100817)] : const [Color(0xFF24162A), Color(0xFF0B0710)])
+                      : _sapphireKeyboardTheme
+                          ? (brand ? const [Color(0xFF123E78), Color(0xFF06152F)] : const [Color(0xFF123D70), Color(0xFF06152D)])
+                          : (brand ? const [Color(0xFF2C0A3F), Color(0xFF120923)] : const [Color(0xFF21102F), Color(0xFF10091D)]),
                 ),
               ),
               child: InkWell(
@@ -10139,7 +10161,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
                     child: icon != null
                         ? Icon(
                             icon,
-                            color: special ? const Color(0xFFFFE34D) : Colors.white,
+                            color: (special || _royalKeyboardTheme || _sapphireKeyboardTheme) ? const Color(0xFFFFD15A) : Colors.white,
                             size: 25,
                           )
                         : Text(
@@ -10152,9 +10174,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
                               fontSize: brand ? 17 : 18,
                               fontWeight: FontWeight.w700,
                               letterSpacing: brand ? .7 : 0,
-                              shadows: const [
-                                Shadow(color: Color(0xFFFF28D7), blurRadius: 5),
-                              ],
+                              shadows: _royalKeyboardTheme ? const [Shadow(color: Color(0xFFFFC34D), blurRadius: 3)] : _sapphireKeyboardTheme ? const [Shadow(color: Color(0xFF168DFF), blurRadius: 4)] : const [Shadow(color: Color(0xFFFF28D7), blurRadius: 5)],
                             ),
                           ),
                   ),
@@ -10193,11 +10213,11 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
     if (widget.emojiMode) {
       return Container(
         height: 224,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF160625), Color(0xFF090D2A), Color(0xFF21072E)],
+            colors: _royalKeyboardTheme ? const [Color(0xFF170D1D), Color(0xFF08060B), Color(0xFF241528)] : _sapphireKeyboardTheme ? const [Color(0xFF08264C), Color(0xFF030B1C), Color(0xFF0B3260)] : const [Color(0xFF160625), Color(0xFF090D2A), Color(0xFF21072E)],
           ),
         ),
         padding: const EdgeInsets.fromLTRB(8, 7, 8, 9),
@@ -10240,16 +10260,15 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
     }
 
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF21051F),
-            Color(0xFF10072C),
-            Color(0xFF071A3B),
-            Color(0xFF18052A),
-          ],
+          colors: _royalKeyboardTheme
+              ? const [Color(0xFF1C1020), Color(0xFF09070D), Color(0xFF211326), Color(0xFF08060B)]
+              : _sapphireKeyboardTheme
+                  ? const [Color(0xFF08264C), Color(0xFF030B1C), Color(0xFF0B3260), Color(0xFF041126)]
+                  : const [Color(0xFF21051F), Color(0xFF10072C), Color(0xFF071A3B), Color(0xFF18052A)],
         ),
       ),
       padding: const EdgeInsets.fromLTRB(5, 7, 5, 8),
@@ -10314,10 +10333,17 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
             onTap: widget.onToggleEmoji,
           ),
           _mindoKey(
-            '👑 MINDO 👑',
-            flex: 42,
+            'MINDO',
+            flex: 30,
             brand: true,
             onTap: () => _insertCustomText(' '),
+          ),
+          _mindoKey(
+            '',
+            flex: 14,
+            special: true,
+            icon: Icons.brush_rounded,
+            onTap: _toggleKeyboardTheme,
           ),
           _mindoKey('.', flex: 8, onTap: () => _insertCustomText('.')),
           _mindoKey(
@@ -10371,7 +10397,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
             ? const [Color(0xFF160B46), Color(0xFF32105E), Color(0xFF153B70), Color(0xFF5A1C63)]
             : const [Color(0xFF071A55), Color(0xFF171044), Color(0xFF102B70), Color(0xFF251344), Color(0xFFB83C50), Color(0xFFFF8A25)];
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 4),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Container(
           width: 42, height: 42,
@@ -10404,7 +10430,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
               // Keep short messages compact; longer messages naturally wrap
               // and grow vertically without exceeding the available room width.
               constraints: BoxConstraints(
-                maxWidth: MediaQuery.of(context).size.width * .70,
+                maxWidth: MediaQuery.of(context).size.width * .60,
               ),
               child: Container(
                 padding: const EdgeInsets.all(2.2),
@@ -10501,11 +10527,18 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
           Expanded(
             child: _loading && _messages.isEmpty
                 ? const SizedBox.shrink()
-                : ListView.builder(
-                    controller: _scroll,
-                    padding: const EdgeInsets.fromLTRB(8, 3, 8, 5),
-                    itemCount: _messages.length,
-                    itemBuilder: (context, index) => _row(_messages[index]),
+                : Align(
+                    // Anchor a short transcript to the bottom of its viewport,
+                    // so the newest bubble sits close to the bottom controls.
+                    // When messages overflow, the list remains scrollable.
+                    alignment: Alignment.bottomCenter,
+                    child: ListView.builder(
+                      controller: _scroll,
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.fromLTRB(8, 3, 8, 0),
+                      itemCount: _messages.length,
+                      itemBuilder: (context, index) => _row(_messages[index]),
+                    ),
                   ),
           ),
           if (widget.showComposer)
@@ -10513,16 +10546,15 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
               onTapOutside: (_) => widget.onTapOutside?.call(),
               child: Container(
               width: double.infinity,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [
-                    Color(0xFF21051F),
-                    Color(0xFF10072C),
-                    Color(0xFF071A3B),
-                    Color(0xFF18052A),
-                  ],
+                  colors: _royalKeyboardTheme
+                      ? const [Color(0xFF1C1020), Color(0xFF09070D), Color(0xFF211326), Color(0xFF08060B)]
+                      : _sapphireKeyboardTheme
+                          ? const [Color(0xFF08264C), Color(0xFF030B1C), Color(0xFF0B3260), Color(0xFF041126)]
+                          : const [Color(0xFF21051F), Color(0xFF10072C), Color(0xFF071A3B), Color(0xFF18052A)],
                 ),
               ),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -10532,34 +10564,26 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
                     height: 56,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(30),
-                      gradient: const LinearGradient(
+                      gradient: LinearGradient(
                         begin: Alignment.centerLeft,
                         end: Alignment.centerRight,
-                        colors: [
-                          Color(0xFFFF2CCB),
-                          Color(0xFF5D5BFF),
-                          Color(0xFF00E6C2),
-                          Color(0xFFFFD52E),
-                          Color(0xFFFF2CCB),
-                        ],
+                        colors: _royalKeyboardTheme
+                            ? const [Color(0xFFFFE7A0), Color(0xFFC88924), Color(0xFFFFD76A)]
+                            : _sapphireKeyboardTheme
+                                ? const [Color(0xFFFFE7A0), Color(0xFFB87922), Color(0xFF25B8FF), Color(0xFFFFD45C)]
+                                : const [Color(0xFFFF2CCB), Color(0xFF5D5BFF), Color(0xFF00E6C2), Color(0xFFFFD52E), Color(0xFFFF2CCB)],
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFFFF28D7).withOpacity(.30),
-                          blurRadius: 14,
-                          spreadRadius: 1,
-                        ),
-                        BoxShadow(
-                          color: const Color(0xFF00C8FF).withOpacity(.18),
-                          blurRadius: 18,
-                          spreadRadius: 1,
-                        ),
-                      ],
+                      boxShadow: _royalKeyboardTheme || _sapphireKeyboardTheme
+                          ? [BoxShadow(color: (_sapphireKeyboardTheme ? const Color(0xFF25B8FF) : const Color(0xFFFFC34D)).withOpacity(.28), blurRadius: 12, spreadRadius: 1)]
+                          : [
+                              BoxShadow(color: const Color(0xFFFF28D7).withOpacity(.30), blurRadius: 14, spreadRadius: 1),
+                              BoxShadow(color: const Color(0xFF00C8FF).withOpacity(.18), blurRadius: 18, spreadRadius: 1),
+                            ],
                     ),
                     padding: const EdgeInsets.all(2.5),
                     child: Container(
                       decoration: BoxDecoration(
-                        color: const Color(0xFF10091F),
+                        color: _royalKeyboardTheme ? const Color(0xFF100817) : _sapphireKeyboardTheme ? const Color(0xFF041329) : const Color(0xFF10091F),
                         borderRadius: BorderRadius.circular(27),
                       ),
                       child: Row(children: [
