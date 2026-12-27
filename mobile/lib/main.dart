@@ -10404,7 +10404,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
               // Keep short messages compact; longer messages naturally wrap
               // and grow vertically without exceeding the available room width.
               constraints: BoxConstraints(
-                maxWidth: MediaQuery.of(context).size.width * .78,
+                maxWidth: MediaQuery.of(context).size.width * .70,
               ),
               child: Container(
                 padding: const EdgeInsets.all(2.2),
@@ -12494,10 +12494,10 @@ actions: [
                   // Allocate enough vertical room for the actual number of
                   // five-column seat rows. This keeps the transcript directly
                   // beneath the final row for 5/10/15/20/25/30-seat rooms.
-                  flex: (((widget.seatCount + 4) ~/ 5) * 2 +
-                      (widget.seatCount >= 25 ? 2 : 0)).clamp(2, 14).toInt(),
+                  flex: ((((widget.seatCount + 4) ~/ 5) * 3) / 2)
+                      .round().clamp(2, 10).toInt(),
                   child: GridView.builder(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 5,
                 crossAxisSpacing: 4,
@@ -12754,7 +12754,7 @@ child: Column(
                 Expanded(
                   // Keep a stable chat share while the seat grid above grows
                   // according to its actual row count.
-                  flex: _roomChatOpen ? 6 : 4,
+                  flex: _roomChatOpen ? 7 : 5,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(8, 3, 8, 0),
                     child: RoomChatSheet(
