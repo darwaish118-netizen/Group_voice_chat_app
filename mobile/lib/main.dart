@@ -778,6 +778,12 @@ Future<Map<String, dynamic>> createRoom(
     return _handleResponse(response);
   }
 
+  Future<Map<String, dynamic>> getMyChatBubble(String token) async {
+    final response = await http.get(Uri.parse('$apiBaseUrl/api/me/chat-bubble'),
+        headers: {'Authorization': 'Bearer $token'});
+    return _handleResponse(response);
+  }
+
   Future<Map<String, dynamic>> sendRoomChatMessage(String token, String roomId, String body) async {
     final response = await http.post(Uri.parse('$apiBaseUrl/api/rooms/$roomId/chat/messages'),
         headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
@@ -9891,6 +9897,8 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
   final ScrollController _scroll = ScrollController();
   final List<Map<String, dynamic>> _messages = [];
   Timer? _poll;
+  Timer? _bubbleRefresh;
+  String _activeChatBubbleKey = 'mindo_default';
   bool _loading = true;
   final List<Map<String, dynamic>> _pendingMessages = [];
   String? _error;
@@ -9899,12 +9907,30 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
   void initState() {
     super.initState();
     _load(initial: true);
+    _loadChatBubbleEntitlement();
     _poll = Timer.periodic(const Duration(seconds: 2), (_) => _load());
+    // Re-check periodically so an expired VIP/purchased bubble falls back to
+    // the permanent default even while the user remains inside a room.
+    _bubbleRefresh = Timer.periodic(const Duration(seconds: 45), (_) => _loadChatBubbleEntitlement());
+  }
+
+  Future<void> _loadChatBubbleEntitlement() async {
+    try {
+      final result = await api.getMyChatBubble(widget.token);
+      final bubble = result['bubble'];
+      final key = bubble is Map ? (bubble['bubble_key']?.toString() ?? 'mindo_default') : 'mindo_default';
+      if (mounted && key != _activeChatBubbleKey) setState(() => _activeChatBubbleKey = key);
+    } catch (e) {
+      // Keep the permanent default style if the entitlement service is
+      // temporarily unavailable; never block room chat rendering.
+      debugPrint('Chat bubble entitlement refresh failed: $e');
+    }
   }
 
   @override
   void dispose() {
     _poll?.cancel();
+    _bubbleRefresh?.cancel();
     _controller.dispose();
     _inputFocus.dispose();
     _scroll.dispose();
@@ -9957,8 +9983,9 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
     final optimistic = <String, dynamic>{
       'id': localId,
       'body': body,
-      'sender_name': 'You',
+      'sender_name': 'Me',
       'sender_avatar': '',
+      'is_me': true,
       '_pending': true,
     };
     _controller.clear();
@@ -10328,7 +10355,21 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
 
   Widget _row(Map<String, dynamic> m) {
     final avatar = (m['sender_avatar'] ?? '').toString();
-    final name = (m['sender_name'] ?? 'MINDO User').toString();
+    final name = m['is_me'] == true
+        ? 'Me'
+        : (m['sender_name'] ?? 'MINDO User').toString();
+    final isRoyalBubble = _activeChatBubbleKey.toLowerCase().contains('royal');
+    final isVipBubble = _activeChatBubbleKey.toLowerCase().contains('vip');
+    final bubbleBorderColors = isRoyalBubble
+        ? const [Color(0xFFFFE08A), Color(0xFFFFA62B), Color(0xFFFF65B8), Color(0xFFFFE08A)]
+        : isVipBubble
+            ? const [Color(0xFFFF69D2), Color(0xFF8E65FF), Color(0xFF40E8FF), Color(0xFFFF69D2)]
+            : const [Color(0xFFFFB34D), Color(0xFFFF75B9), Color(0xFF9B72FF), Color(0xFF36CFFF), Color(0xFFFF75D5), Color(0xFFFFB34D)];
+    final bubbleFillColors = isRoyalBubble
+        ? const [Color(0xFF28133D), Color(0xFF4B1E55), Color(0xFF8A3B48), Color(0xFFFF8A25)]
+        : isVipBubble
+            ? const [Color(0xFF160B46), Color(0xFF32105E), Color(0xFF153B70), Color(0xFF5A1C63)]
+            : const [Color(0xFF071A55), Color(0xFF171044), Color(0xFF102B70), Color(0xFF251344), Color(0xFFB83C50), Color(0xFFFF8A25)];
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -10356,10 +10397,93 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
             _level('C ${m['charm_level'] ?? 1}', m['charm_level_icon_url']?.toString(),
               const Color(0xFFFF70B7)),
           ]),
-          const SizedBox(height: 3),
-          Text((m['body'] ?? '').toString(),
-            style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.25,
-              shadows: [Shadow(color: Colors.black54, blurRadius: 3)])),
+          const SizedBox(height: 5),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ConstrainedBox(
+              // Keep short messages compact; longer messages naturally wrap
+              // and grow vertically without exceeding the available room width.
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.of(context).size.width * .78,
+              ),
+              child: Container(
+                padding: const EdgeInsets.all(2.2),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(19),
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: bubbleBorderColors,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF6B55FF).withOpacity(.34),
+                      blurRadius: 11,
+                      spreadRadius: .7,
+                    ),
+                    BoxShadow(
+                      color: const Color(0xFFFF7B42).withOpacity(.22),
+                      blurRadius: 13,
+                      spreadRadius: .5,
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16.8),
+                  child: Stack(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 9,
+                        ),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: bubbleFillColors,
+                          ),
+                        ),
+                        child: Text(
+                          (m['body'] ?? '').toString(),
+                          softWrap: true,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            height: 1.25,
+                            shadows: [
+                              Shadow(color: Colors.black54, blurRadius: 3),
+                            ],
+                          ),
+                        ),
+                      ),
+                      // Subtle star glints reproduce the approved cosmic
+                      // bubble texture; decorative only, with no corner flames.
+                      const Positioned(
+                        top: 5,
+                        right: 9,
+                        child: Icon(
+                          Icons.auto_awesome,
+                          size: 8,
+                          color: Color(0x99FFFFFF),
+                        ),
+                      ),
+                      const Positioned(
+                        bottom: 5,
+                        left: 8,
+                        child: Icon(
+                          Icons.auto_awesome,
+                          size: 7,
+                          color: Color(0x88A9DFFF),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
         ])),
       ]),
     );
@@ -12374,7 +12498,7 @@ actions: [
                       (widget.seatCount >= 25 ? 2 : 0)).clamp(2, 14).toInt(),
                   child: GridView.builder(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 5,
                 crossAxisSpacing: 4,
                 mainAxisSpacing: 4,
@@ -12630,7 +12754,7 @@ child: Column(
                 Expanded(
                   // Keep a stable chat share while the seat grid above grows
                   // according to its actual row count.
-                  flex: _roomChatOpen ? 7 : 6,
+                  flex: _roomChatOpen ? 6 : 4,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(8, 3, 8, 0),
                     child: RoomChatSheet(
@@ -12726,8 +12850,8 @@ SafeArea(
             // independently of the transparent tap-target coordinates.
             if (!speakerOn)
               Positioned(
-                left: rowLeft + rowWidth * 0.255 - 12.6072 - width * 0.02,
-                top: height - rowHeight / 2 - 12.36,
+                left: rowLeft + rowWidth * 0.255 - 12.6072 - width * 0.02 + width * 0.015,
+                top: height - rowHeight / 2 - 12.36 - height * 0.01,
                 width: 24.72,
                 height: 24.72,
                 child: IgnorePointer(
@@ -12774,8 +12898,8 @@ SafeArea(
               ),
             if (!microphoneOn)
               Positioned(
-                left: rowLeft + rowWidth * 0.420 - 12.6072 - width * 0.02,
-                top: height - rowHeight / 2 - 12.36,
+                left: rowLeft + rowWidth * 0.420 - 12.6072 - width * 0.02 + width * 0.015,
+                top: height - rowHeight / 2 - 12.36 - height * 0.01,
                 width: 24.72,
                 height: 24.72,
                 child: IgnorePointer(
