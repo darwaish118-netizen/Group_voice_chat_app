@@ -12708,18 +12708,12 @@ actions: [
           Expanded(
             child: Column(
               children: [
-                // Seat grid and chat share the available room height. The chat
-                // gets more space while its in-app keyboard is open; the seat
-                // grid remains independently scrollable for every seat mode.
-                Expanded(
-                  // Allocate enough vertical room for the actual number of
-                  // five-column seat rows. This keeps the transcript directly
-                  // beneath the final row for 5/10/15/20/25/30-seat rooms.
-                  // Keep every seat row fixed in the room layout. Allocate
-                  // enough vertical space for all rows so the grid never scrolls.
-                  flex: (((widget.seatCount + 4) ~/ 5) * 3)
-                      .clamp(3, 18).toInt(),
-                  child: GridView.builder(
+                // Render seats at their natural row height rather than
+                // reserving a large flexible panel. This keeps tabs close to
+                // the last seat row for every supported seat count.
+                // The grid never scrolls or moves independently.
+                GridView.builder(
+                  shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               primary: false,
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -12973,7 +12967,6 @@ child: Column(
                       
               },
             ),
-                ),
                 // Compact text-only activity filters sit directly beneath the last seat row.
                 Padding(
                   padding: EdgeInsets.only(
@@ -13008,9 +13001,7 @@ child: Column(
                 // Feed tabs remain fixed; system notice is anchored to the
                 // feed when idle and scrolls with chat once messages arrive.
                 Expanded(
-                  // Keep a stable chat share while the seat grid above grows
-                  // according to its actual row count.
-                  flex: _roomChatOpen ? 7 : 5,
+                  // The feed fills the entire remaining space down to the fixed controls.
                   child: Padding(
                     padding: EdgeInsets.zero,
                     child: RoomChatSheet(
