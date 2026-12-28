@@ -10694,21 +10694,18 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
           Expanded(
             child: _loading && _messages.isEmpty
                 ? const SizedBox.shrink()
-                : Align(
-                    alignment: Alignment.bottomCenter,
-                    child: Builder(
-                      builder: (context) {
-                        final feedItems = _visibleFeedItems();
-                        return ListView.builder(
-                          controller: _scroll,
-                          reverse: false,
-                          shrinkWrap: true,
-                          padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
-                          itemCount: feedItems.length,
-                          itemBuilder: (context, index) => _row(feedItems[index]),
-                        );
-                      },
-                    ),
+                : Builder(
+                    builder: (context) {
+                      final feedItems = _visibleFeedItems();
+                      return ListView.builder(
+                        controller: _scroll,
+                        reverse: false,
+                        shrinkWrap: false,
+                        padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+                        itemCount: feedItems.length,
+                        itemBuilder: (context, index) => _row(feedItems[index]),
+                      );
+                    },
                   ),
           ),
           if (widget.showComposer)
