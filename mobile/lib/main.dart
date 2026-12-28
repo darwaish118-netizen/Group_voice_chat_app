@@ -10397,7 +10397,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
         child: FractionallySizedBox(
           widthFactor: 0.70,
           child: Container(
-            margin: const EdgeInsets.fromLTRB(8, 0, 8, 3),
+            margin: const EdgeInsets.fromLTRB(8, 0, 8, 0),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(22),
@@ -10693,24 +10693,17 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
           Expanded(
             child: _loading && _messages.isEmpty
                 ? const SizedBox.shrink()
-                : Transform.translate(
-                    // The bottom control artwork is the next sibling below this
-                    // chat viewport. Nudge the transcript down when the composer
-                    // is closed so the final bubble sits closer to those controls.
-                    // Keep the keyboard-open layout unchanged.
-                    offset: Offset(0, widget.showComposer ? 0 : 38),
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: ListView.builder(
-                        controller: _scroll,
-                        shrinkWrap: true,
-                        padding: const EdgeInsets.fromLTRB(8, 3, 8, 0),
-                        itemCount: _visibleFeedItems().length,
-                        itemBuilder: (context, index) {
-                          final item = _visibleFeedItems()[index];
-                          return _row(item);
-                        },
-                      ),
+                : Align(
+                    alignment: Alignment.bottomCenter,
+                    child: ListView.builder(
+                      controller: _scroll,
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+                      itemCount: _visibleFeedItems().length,
+                      itemBuilder: (context, index) {
+                        final item = _visibleFeedItems()[index];
+                        return _row(item);
+                      },
                     ),
                   ),
           ),
@@ -12986,8 +12979,8 @@ child: Column(
                   padding: EdgeInsets.only(
                     left: MediaQuery.of(context).size.width * 0.05 + 2,
                     right: 8,
-                    top: 3,
-                    bottom: 1,
+                    top: 0,
+                    bottom: 0,
                   ),
                   child: Align(
                     alignment: Alignment.centerLeft,
@@ -12996,11 +12989,11 @@ child: Column(
                       return AnimatedContainer(
                         duration: const Duration(milliseconds: 300),
                         curve: Curves.easeInOut,
-                        margin: const EdgeInsets.only(right: 17),
+                        margin: const EdgeInsets.only(right: 10),
                         child: InkWell(
                           onTap: () => setState(() => _roomFeedTab = tab),
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 1),
+                            padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 1),
                             child: Text(tab, style: TextStyle(
                               color: selected ? const Color(0xFFFFD36A) : Colors.white70,
                               fontSize: 14,
@@ -13019,7 +13012,7 @@ child: Column(
                   // according to its actual row count.
                   flex: _roomChatOpen ? 7 : 5,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 3, 8, 0),
+                    padding: EdgeInsets.zero,
                     child: RoomChatSheet(
                       key: _roomChatKey,
                       token: widget.token,
