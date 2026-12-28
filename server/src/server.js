@@ -162,6 +162,22 @@ await pool.query(`
     ON CONFLICT (key) DO NOTHING
   `);
 
+  // Admin-managed room system notification (single global message).
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS room_system_notification (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      message TEXT NOT NULL DEFAULT '',
+      enabled BOOLEAN NOT NULL DEFAULT FALSE,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_by UUID
+    )
+  `);
+  await pool.query(`
+    INSERT INTO room_system_notification(id, message, enabled)
+    VALUES (1, '', FALSE)
+    ON CONFLICT (id) DO NOTHING
+  `);
+
   await pool.query(`
     ALTER TABLE rooms
     ADD COLUMN IF NOT EXISTS cover_image_url TEXT
@@ -1542,6 +1558,69 @@ function getEphemeralRoomChat(roomId) {
   while (chat.length > ROOM_CHAT_MAX_MESSAGES) chat.shift();
   return chat;
 }
+
+
+// -------------------------
+// Admin-managed room system notification
+// -------------------------
+app.get("/api/rooms/:roomId/system-notice", authMiddleware, async (req, res) => {
+  try {
+    await databaseInitPromise;
+    const result = await pool.query(
+      `SELECT message, enabled FROM room_system_notification WHERE id=1`
+    );
+    const row = result.rows[0] || { message: "", enabled: false };
+    res.json({ message: row.enabled ? row.message : "", enabled: row.enabled });
+  } catch (error) {
+    console.error("Room system notice read failed:", error);
+    res.status(500).json({ message: "Could not load room system notice" });
+  }
+});
+
+app.get("/api/admin/room-system-notification", authMiddleware, mainAdminMiddleware, async (req, res) => {
+  try {
+    await databaseInitPromise;
+    const result = await pool.query(
+      `SELECT message, enabled, updated_at FROM room_system_notification WHERE id=1`
+    );
+    res.json({ notification: result.rows[0] || { message: "", enabled: false } });
+  } catch (error) {
+    console.error("Admin room system notice read failed:", error);
+    res.status(500).json({ message: "Could not load room system notification" });
+  }
+});
+
+app.put("/api/admin/room-system-notification", authMiddleware, mainAdminMiddleware, async (req, res) => {
+  const message = String(req.body?.message ?? "").trim();
+  const enabled = req.body?.enabled;
+  if (typeof enabled !== "boolean") {
+    return res.status(400).json({ message: "enabled must be true or false" });
+  }
+  if (message.length > 240) {
+    return res.status(400).json({ message: "Message must be 240 characters or fewer" });
+  }
+  if (enabled && !message) {
+    return res.status(400).json({ message: "Enter a message before publishing" });
+  }
+  try {
+    await databaseInitPromise;
+    const result = await pool.query(
+      `INSERT INTO room_system_notification(id, message, enabled, updated_at, updated_by)
+       VALUES (1, $1, $2, NOW(), $3)
+       ON CONFLICT (id) DO UPDATE
+       SET message=EXCLUDED.message, enabled=EXCLUDED.enabled,
+           updated_at=NOW(), updated_by=EXCLUDED.updated_by
+       RETURNING message, enabled, updated_at`,
+      [message, enabled, req.user.id]
+    );
+    await writeAdminAudit(req, "room_system_notification_updated", "rooms", "room_system_notification", "1",
+      { enabled, message_length: message.length });
+    res.json({ notification: result.rows[0] });
+  } catch (error) {
+    console.error("Admin room system notice update failed:", error);
+    res.status(500).json({ message: "Could not save room system notification" });
+  }
+});
 
 app.get("/api/rooms/:roomId/chat/messages", authMiddleware, async (req, res) => {
   if (!pool) return res.status(503).json({ message: "Database is not configured" });
