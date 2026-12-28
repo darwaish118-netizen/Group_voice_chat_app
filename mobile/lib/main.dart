@@ -8492,7 +8492,7 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
       final rows = (data['messages'] ?? data['history'] ?? []) as List;
       if (!mounted) return;
       setState(() { _messages = rows.map((e) => Map<String, dynamic>.from(e)).toList(); _loading = false; });
-      WidgetsBinding.instance.addPostFrameCallback((_) { if (_scroll.hasClients) _scroll.jumpTo(0); });
+      WidgetsBinding.instance.addPostFrameCallback((_) { if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent); });
     } catch (e) { if (mounted) setState(() => _loading = false); }
   }
   Future<void> _send() async {
@@ -9973,7 +9973,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
       if (changed || initial) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (_scroll.hasClients) {
-            _scroll.jumpTo(0);
+            _scroll.jumpTo(_scroll.position.maxScrollExtent);
           }
         });
       }
@@ -10005,7 +10005,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
     if (mounted) {
       setState(() => _messages.add(optimistic));
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_scroll.hasClients) _scroll.jumpTo(0);
+        if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
       });
     }
 
@@ -10694,23 +10694,21 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
           Expanded(
             child: _loading && _messages.isEmpty
                 ? const SizedBox.shrink()
-                : Builder(
-                    builder: (context) {
-                      final feedItems = _visibleFeedItems();
-                      return ListView.builder(
-                        controller: _scroll,
-                        reverse: true,
-                        shrinkWrap: false,
-                        padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
-                        itemCount: feedItems.length,
-                        itemBuilder: (context, index) {
-                          // Reverse the data index so the newest row stays
-                          // against the bottom controls while older rows stack above.
-                          final item = feedItems[feedItems.length - 1 - index];
-                          return _row(item);
-                        },
-                      );
-                    },
+                : Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Builder(
+                      builder: (context) {
+                        final feedItems = _visibleFeedItems();
+                        return ListView.builder(
+                          controller: _scroll,
+                          reverse: false,
+                          shrinkWrap: true,
+                          padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+                          itemCount: feedItems.length,
+                          itemBuilder: (context, index) => _row(feedItems[index]),
+                        );
+                      },
+                    ),
                   ),
           ),
           if (widget.showComposer)
@@ -13009,7 +13007,14 @@ child: Column(
                 Expanded(
                   // The feed fills the entire remaining space down to the fixed controls.
                   child: Padding(
-                    padding: EdgeInsets.zero,
+                    padding: EdgeInsets.only(
+                      // Reserve the full height of the right-side Game/Gift
+                      // control artwork (it is taller than the six-button row).
+                      // The previous inset used only rowHeight, leaving the
+                      // chat viewport ending above the actual bottom controls.
+                      bottom: (MediaQuery.of(context).size.width * 0.18 * 1.02 * 1.65) +
+                          MediaQuery.of(context).padding.bottom + 4,
+                    ),
                     child: RoomChatSheet(
                       key: _roomChatKey,
                       token: widget.token,
