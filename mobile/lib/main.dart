@@ -772,6 +772,14 @@ Future<Map<String, dynamic>> createRoom(
     return _handleResponse(response);
   }
 
+  Future<Map<String, dynamic>> getRoomSystemNotice(String token, String roomId) async {
+    final response = await http.get(
+      Uri.parse('$apiBaseUrl/api/rooms/$roomId/system-notice'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    return _handleResponse(response);
+  }
+
   Future<Map<String, dynamic>> getRoomChatMessages(String token, String roomId) async {
     final response = await http.get(Uri.parse('$apiBaseUrl/api/rooms/$roomId/chat/messages'),
         headers: {'Authorization': 'Bearer $token'});
@@ -10580,10 +10588,6 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
 
   List<Map<String, dynamic>> _visibleFeedItems() {
     final items = <Map<String, dynamic>>[];
-    final notice = widget.systemNotice.trim();
-    if (notice.isNotEmpty) {
-      items.add({'id': 'mindo-system-notice', 'body': notice, 'sender_name': 'MINDO', 'sender_avatar': '', 'is_system': true});
-    }
     if (widget.selectedFeed != 'Gift') {
       items.addAll(_messages.map((m) => {...m, '_feed_type': 'chat'}));
     }
@@ -10793,6 +10797,7 @@ class _VoiceRoomScreenState
   Timer? _giftPoll;
   Timer? _seatPoll;
   Timer? _roomCoinPoll;
+  Timer? _roomSystemNoticePoll;
   Timer? _giftOverlayTimer;
   int _roomTotalCoins = 0;
   bool _presenceStarted = false;
@@ -10801,7 +10806,7 @@ class _VoiceRoomScreenState
   final List<Map<String, dynamic>> _giftEventQueue = <Map<String, dynamic>>[];
   final List<Map<String, dynamic>> _roomGiftFeed = <Map<String, dynamic>>[];
   String _roomFeedTab = 'All';
-  String _roomSystemNotice = 'Welcome to MINDO! Enjoy your time in the room.';
+  String _roomSystemNotice = '';
   Map<String, dynamic>? _activeGiftEvent;
   final AudioPlayer _giftAudioPlayer = AudioPlayer();
   int _lastReactionId = 0;
@@ -10851,6 +10856,18 @@ class _VoiceRoomScreenState
         ),
       ),
     );
+  }
+
+  Future<void> _loadRoomSystemNotice() async {
+    try {
+      final result = await api.getRoomSystemNotice(widget.token, widget.roomId);
+      final notice = (result['message'] ?? '').toString();
+      if (mounted && notice != _roomSystemNotice) {
+        setState(() => _roomSystemNotice = notice);
+      }
+    } catch (e) {
+      debugPrint('Room system notice refresh failed: $e');
+    }
   }
 
   Future<void> _loadRoomTotalCoins() async {
@@ -11217,6 +11234,7 @@ class _VoiceRoomScreenState
     _giftPoll?.cancel();
     _seatPoll?.cancel();
     _roomCoinPoll?.cancel();
+    _roomSystemNoticePoll?.cancel();
     _giftOverlayTimer?.cancel();
     _giftAudioPlayer.stop();
     for (final timer in _reactionTimers.values) { timer.cancel(); }
@@ -11726,6 +11744,8 @@ Future<void> loadRoomMembers() async {
       duration: const Duration(milliseconds: 650),
     )..repeat(reverse: true);
     _loadRoomFollowStatus();
+    _loadRoomSystemNotice();
+    _roomSystemNoticePoll = Timer.periodic(const Duration(seconds: 10), (_) => _loadRoomSystemNotice());
     _loadRoomTotalCoins();
     // Refresh the server-authoritative daily room total for every room member.
     // Saudi-local midnight is calculated by the server, not the device clock.
@@ -12913,8 +12933,8 @@ child: Column(
                             padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 1),
                             child: Text(tab, style: TextStyle(
                               color: selected ? const Color(0xFFFFD36A) : Colors.white70,
-                              fontSize: 11,
-                              fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
                             )),
                           ),
                         ),
@@ -12922,8 +12942,32 @@ child: Column(
                     }).toList()),
                   ),
                 ),
-                // Keep the public room transcript mounted even when the keyboard
-                // and composer are dismissed. Only the composer visibility changes.
+                if (_roomFeedTab == 'All' && _roomSystemNotice.trim().isNotEmpty)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FractionallySizedBox(
+                      widthFactor: 0.60,
+                      child: Container(
+                        margin: const EdgeInsets.fromLTRB(8, 5, 8, 5),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(22),
+                          gradient: const LinearGradient(
+                            begin: Alignment.centerLeft,
+                            end: Alignment.centerRight,
+                            colors: [Color(0xFF202C79), Color(0xFF8A176D), Color(0xFFFF6A19)],
+                          ),
+                          border: Border.all(color: const Color(0xFFFF8BCB), width: 1.5),
+                          boxShadow: [BoxShadow(color: const Color(0xFFFF3DBB).withOpacity(.22), blurRadius: 10)],
+                        ),
+                        child: Text(
+                          _roomSystemNotice,
+                          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ),
+                  ),
+                // Tabs and system notice stay fixed; only this transcript scrolls.
                 Expanded(
                   // Keep a stable chat share while the seat grid above grows
                   // according to its actual row count.
