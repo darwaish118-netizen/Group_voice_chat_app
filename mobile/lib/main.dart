@@ -12661,9 +12661,13 @@ actions: [
                   // Allocate enough vertical room for the actual number of
                   // five-column seat rows. This keeps the transcript directly
                   // beneath the final row for 5/10/15/20/25/30-seat rooms.
-                  flex: ((((widget.seatCount + 4) ~/ 5) * 3) / 2)
-                      .round().clamp(2, 10).toInt(),
+                  // Keep every seat row fixed in the room layout. Allocate
+                  // enough vertical space for all rows so the grid never scrolls.
+                  flex: (((widget.seatCount + 4) ~/ 5) * 4)
+                      .clamp(4, 24).toInt(),
                   child: GridView.builder(
+              physics: const NeverScrollableScrollPhysics(),
+              primary: false,
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 5,
@@ -12918,7 +12922,12 @@ child: Column(
                 ),
                 // Compact text-only activity filters sit directly beneath the last seat row.
                 Padding(
-                  padding: const EdgeInsets.only(left: 2, right: 8, top: 3, bottom: 1),
+                  padding: EdgeInsets.only(
+                    left: MediaQuery.of(context).size.width * 0.05 + 2,
+                    right: 8,
+                    top: 3,
+                    bottom: 1,
+                  ),
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Row(mainAxisSize: MainAxisSize.min, children: ['All', 'Chat', 'Gift'].map((tab) {
@@ -12946,7 +12955,7 @@ child: Column(
                   Align(
                     alignment: Alignment.centerLeft,
                     child: FractionallySizedBox(
-                      widthFactor: 0.60,
+                      widthFactor: 0.70,
                       child: Container(
                         margin: const EdgeInsets.fromLTRB(8, 5, 8, 5),
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
