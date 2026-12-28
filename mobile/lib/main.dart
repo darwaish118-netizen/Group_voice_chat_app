@@ -10662,7 +10662,8 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
     return Material(
       color: Colors.transparent,
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: MainAxisSize.max,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (widget.selectedFeed == 'All' && _messages.isEmpty &&
               widget.systemNotice.trim().isNotEmpty)
@@ -10693,26 +10694,23 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
           Expanded(
             child: _loading && _messages.isEmpty
                 ? const SizedBox.shrink()
-                : Align(
-                    alignment: Alignment.bottomCenter,
-                    child: Builder(
-                      builder: (context) {
-                        final feedItems = _visibleFeedItems();
-                        return ListView.builder(
-                          controller: _scroll,
-                          reverse: true,
-                          shrinkWrap: false,
-                          padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
-                          itemCount: feedItems.length,
-                          itemBuilder: (context, index) {
-                            // Reverse the data index as well: oldest remains at
-                            // the top, newest stays pinned to the bottom edge.
-                            final item = feedItems[feedItems.length - 1 - index];
-                            return _row(item);
-                          },
-                        );
-                      },
-                    ),
+                : Builder(
+                    builder: (context) {
+                      final feedItems = _visibleFeedItems();
+                      return ListView.builder(
+                        controller: _scroll,
+                        reverse: true,
+                        shrinkWrap: false,
+                        padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+                        itemCount: feedItems.length,
+                        itemBuilder: (context, index) {
+                          // Reverse the data index so the newest row stays
+                          // against the bottom controls while older rows stack above.
+                          final item = feedItems[feedItems.length - 1 - index];
+                          return _row(item);
+                        },
+                      );
+                    },
                   ),
           ),
           if (widget.showComposer)
