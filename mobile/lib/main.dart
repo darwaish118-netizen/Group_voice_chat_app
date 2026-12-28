@@ -13008,12 +13008,9 @@ child: Column(
                   // The feed fills the entire remaining space down to the fixed controls.
                   child: Padding(
                     padding: EdgeInsets.only(
-                      // Reserve the full height of the right-side Game/Gift
-                      // control artwork (it is taller than the six-button row).
-                      // The previous inset used only rowHeight, leaving the
-                      // chat viewport ending above the actual bottom controls.
-                      bottom: (MediaQuery.of(context).size.width * 0.18 * 1.02 * 1.65) +
-                          MediaQuery.of(context).padding.bottom + 4,
+                      // Preserve the top boundary; reserve only the bottom
+                      // button-row height so messages can reach the controls.
+                      bottom: MediaQuery.of(context).size.width * 0.78 * 280 / 1915 + 4,
                     ),
                     child: RoomChatSheet(
                       key: _roomChatKey,
