@@ -13005,14 +13005,10 @@ child: Column(
                 // Feed tabs remain fixed; system notice is anchored to the
                 // feed when idle and scrolls with chat once messages arrive.
                 Expanded(
-                  // The feed fills the entire remaining space down to the fixed controls.
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      // Preserve the top boundary; reserve only the bottom
-                      // button-row height so messages can reach the controls.
-                      bottom: MediaQuery.of(context).size.width * 0.78 * 280 / 1915 + 4,
-                    ),
-                    child: RoomChatSheet(
+                  // Keep the existing top boundary and let the feed use the
+                  // full remaining height. The bottom controls are a separate
+                  // overlay, so no extra bottom inset should shorten this feed.
+                  child: RoomChatSheet(
                       key: _roomChatKey,
                       token: widget.token,
                       roomId: widget.roomId,
@@ -13026,7 +13022,6 @@ child: Column(
                         // Keep the custom keyboard open after a successful send.
                       },
                       onTapOutside: _closeRoomChatInput,
-                    ),
                   ),
                 ),
               ],
