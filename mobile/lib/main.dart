@@ -10391,6 +10391,32 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
   }
 
   Widget _row(Map<String, dynamic> m) {
+    if (m['is_system_notice'] == true) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: FractionallySizedBox(
+          widthFactor: 0.70,
+          child: Container(
+            margin: const EdgeInsets.fromLTRB(8, 0, 8, 3),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              gradient: const LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [Color(0xFF202C79), Color(0xFF8A176D), Color(0xFFFF6A19)],
+              ),
+              border: Border.all(color: const Color(0xFFFF8BCB), width: 1.5),
+              boxShadow: [BoxShadow(color: Color(0x3BFF3DBB), blurRadius: 10)],
+            ),
+            child: Text(
+              (m['body'] ?? '').toString(),
+              style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800),
+            ),
+          ),
+        ),
+      );
+    }
     final avatar = (m['sender_avatar'] ?? '').toString();
     final name = m['is_me'] == true
         ? 'Me'
@@ -10588,6 +10614,15 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
 
   List<Map<String, dynamic>> _visibleFeedItems() {
     final items = <Map<String, dynamic>>[];
+    if (widget.selectedFeed == 'All' && _messages.isNotEmpty &&
+        widget.systemNotice.trim().isNotEmpty) {
+      items.add({
+        'id': 'mindo-system-notice',
+        'body': widget.systemNotice.trim(),
+        'is_system_notice': true,
+        '_feed_type': 'system',
+      });
+    }
     if (widget.selectedFeed != 'Gift') {
       items.addAll(_messages.map((m) => {...m, '_feed_type': 'chat'}));
     }
@@ -10629,6 +10664,32 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (widget.selectedFeed == 'All' && _messages.isEmpty &&
+              widget.systemNotice.trim().isNotEmpty)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FractionallySizedBox(
+                widthFactor: 0.70,
+                child: Container(
+                  margin: const EdgeInsets.fromLTRB(8, 0, 8, 3),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(22),
+                    gradient: const LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [Color(0xFF202C79), Color(0xFF8A176D), Color(0xFFFF6A19)],
+                    ),
+                    border: Border.all(color: const Color(0xFFFF8BCB), width: 1.5),
+                    boxShadow: [BoxShadow(color: Color(0x3BFF3DBB), blurRadius: 10)],
+                  ),
+                  child: Text(
+                    widget.systemNotice.trim(),
+                    style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+            ),
           Expanded(
             child: _loading && _messages.isEmpty
                 ? const SizedBox.shrink()
@@ -12663,8 +12724,8 @@ actions: [
                   // beneath the final row for 5/10/15/20/25/30-seat rooms.
                   // Keep every seat row fixed in the room layout. Allocate
                   // enough vertical space for all rows so the grid never scrolls.
-                  flex: (((widget.seatCount + 4) ~/ 5) * 4)
-                      .clamp(4, 24).toInt(),
+                  flex: (((widget.seatCount + 4) ~/ 5) * 3)
+                      .clamp(3, 18).toInt(),
                   child: GridView.builder(
               physics: const NeverScrollableScrollPhysics(),
               primary: false,
@@ -12951,32 +13012,8 @@ child: Column(
                     }).toList()),
                   ),
                 ),
-                if (_roomFeedTab == 'All' && _roomSystemNotice.trim().isNotEmpty)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: FractionallySizedBox(
-                      widthFactor: 0.70,
-                      child: Container(
-                        margin: const EdgeInsets.fromLTRB(8, 5, 8, 5),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(22),
-                          gradient: const LinearGradient(
-                            begin: Alignment.centerLeft,
-                            end: Alignment.centerRight,
-                            colors: [Color(0xFF202C79), Color(0xFF8A176D), Color(0xFFFF6A19)],
-                          ),
-                          border: Border.all(color: const Color(0xFFFF8BCB), width: 1.5),
-                          boxShadow: [BoxShadow(color: const Color(0xFFFF3DBB).withOpacity(.22), blurRadius: 10)],
-                        ),
-                        child: Text(
-                          _roomSystemNotice,
-                          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                    ),
-                  ),
-                // Tabs and system notice stay fixed; only this transcript scrolls.
+                // Feed tabs remain fixed; system notice is anchored to the
+                // feed when idle and scrolls with chat once messages arrive.
                 Expanded(
                   // Keep a stable chat share while the seat grid above grows
                   // according to its actual row count.
