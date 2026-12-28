@@ -8492,7 +8492,7 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
       final rows = (data['messages'] ?? data['history'] ?? []) as List;
       if (!mounted) return;
       setState(() { _messages = rows.map((e) => Map<String, dynamic>.from(e)).toList(); _loading = false; });
-      WidgetsBinding.instance.addPostFrameCallback((_) { if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent); });
+      WidgetsBinding.instance.addPostFrameCallback((_) { if (_scroll.hasClients) _scroll.jumpTo(0); });
     } catch (e) { if (mounted) setState(() => _loading = false); }
   }
   Future<void> _send() async {
@@ -9973,7 +9973,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
       if (changed || initial) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (_scroll.hasClients) {
-            _scroll.jumpTo(_scroll.position.maxScrollExtent);
+            _scroll.jumpTo(0);
           }
         });
       }
@@ -10005,7 +10005,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
     if (mounted) {
       setState(() => _messages.add(optimistic));
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
+        if (_scroll.hasClients) _scroll.jumpTo(0);
       });
     }
 
@@ -10695,14 +10695,22 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
                 ? const SizedBox.shrink()
                 : Align(
                     alignment: Alignment.bottomCenter,
-                    child: ListView.builder(
-                      controller: _scroll,
-                      shrinkWrap: true,
-                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
-                      itemCount: _visibleFeedItems().length,
-                      itemBuilder: (context, index) {
-                        final item = _visibleFeedItems()[index];
-                        return _row(item);
+                    child: Builder(
+                      builder: (context) {
+                        final feedItems = _visibleFeedItems();
+                        return ListView.builder(
+                          controller: _scroll,
+                          reverse: true,
+                          shrinkWrap: false,
+                          padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+                          itemCount: feedItems.length,
+                          itemBuilder: (context, index) {
+                            // Reverse the data index as well: oldest remains at
+                            // the top, newest stays pinned to the bottom edge.
+                            final item = feedItems[feedItems.length - 1 - index];
+                            return _row(item);
+                          },
+                        );
                       },
                     ),
                   ),
