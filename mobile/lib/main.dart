@@ -825,6 +825,14 @@ Future<Map<String, dynamic>> createRoom(
     return _handleResponse(response);
   }
 
+  Future<Map<String, dynamic>> getRoomEntryEvents(String token, String roomId) async {
+    final response = await http.get(
+      Uri.parse('$apiBaseUrl/api/rooms/$roomId/entry-events'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    return _handleResponse(response);
+  }
+
   Future<Map<String, dynamic>> sendRoomGift(
     String token, {
     required String giftId,
@@ -9891,13 +9899,14 @@ class RoomChatSheet extends StatefulWidget {
   final String roomId;
   final String selectedFeed;
   final List<Map<String, dynamic>> giftEvents;
+  final List<Map<String, dynamic>> entryEvents;
   final String systemNotice;
   final VoidCallback? onMessageSent;
   final bool showComposer;
   final bool emojiMode;
   final VoidCallback onToggleEmoji;
   final VoidCallback? onTapOutside;
-  const RoomChatSheet({super.key, required this.token, required this.roomId, required this.selectedFeed, required this.giftEvents, required this.systemNotice, required this.showComposer, required this.emojiMode, required this.onToggleEmoji, this.onMessageSent, this.onTapOutside});
+  const RoomChatSheet({super.key, required this.token, required this.roomId, required this.selectedFeed, required this.giftEvents, required this.entryEvents, required this.systemNotice, required this.showComposer, required this.emojiMode, required this.onToggleEmoji, this.onMessageSent, this.onTapOutside});
   @override
   State<RoomChatSheet> createState() => _RoomChatSheetState();
 }
@@ -10422,6 +10431,38 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
         ? 'Me'
         : (m['sender_name'] ?? 'MINDO User').toString();
 
+    if (m['is_room_entry'] == true) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: FractionallySizedBox(
+          widthFactor: 0.75,
+          child: Container(
+            margin: const EdgeInsets.fromLTRB(8, 2, 8, 2),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              gradient: const LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [Color(0xFF142F86), Color(0xFF2458B8), Color(0xFF17266E)],
+              ),
+              border: Border.all(color: const Color(0xFFE9B84F), width: 1.5),
+              boxShadow: const [BoxShadow(color: Color(0x3347A5FF), blurRadius: 8)],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(name, textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900)),
+                const Text('entered the room', textAlign: TextAlign.center,
+                  style: TextStyle(color: Color(0xFFFFE5A0), fontSize: 12, fontWeight: FontWeight.w700)),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     // Gift history follows the supplied room reference: rainbow sender and
     // receiver names on the first line, gift title on the second line, and
     // a static 40x40 gift image at the far right. Live gift animation remains
@@ -10622,6 +10663,19 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
         'is_system_notice': true,
         '_feed_type': 'system',
       });
+    }
+    if (widget.selectedFeed == 'All') {
+      items.addAll(widget.entryEvents.map((event) {
+        final name = (event['display_name'] ?? event['sender_name'] ?? 'Someone').toString();
+        return <String, dynamic>{
+          'id': 'room-entry-${event['id']}',
+          'sender_name': name,
+          'sender_avatar': (event['sender_avatar'] ?? '').toString(),
+          'body': 'entered the room',
+          'is_room_entry': true,
+          '_feed_type': 'entry',
+        };
+      }));
     }
     if (widget.selectedFeed != 'Gift') {
       items.addAll(_messages.map((m) => {...m, '_feed_type': 'chat'}));
@@ -10860,6 +10914,10 @@ class _VoiceRoomScreenState
   final Set<String> _seenGiftEventIds = <String>{};
   final List<Map<String, dynamic>> _giftEventQueue = <Map<String, dynamic>>[];
   final List<Map<String, dynamic>> _roomGiftFeed = <Map<String, dynamic>>[];
+  final List<Map<String, dynamic>> _roomEntryFeed = <Map<String, dynamic>>[];
+  final Set<String> _seenRoomEntryIds = <String>{};
+  Timer? _entryPoll;
+  bool _entryEventsInitialized = false;
   String _roomFeedTab = 'All';
   String _roomSystemNotice = '';
   Map<String, dynamic>? _activeGiftEvent;
@@ -11815,8 +11873,46 @@ Future<void> loadRoomMembers() async {
   _reactionPoll = Timer.periodic(const Duration(seconds: 2), (_) => _pollRoomReactions());
   _pollRoomGiftEvents();
   _giftPoll = Timer.periodic(const Duration(seconds: 2), (_) => _pollRoomGiftEvents());
+  _pollRoomEntryEvents();
+  _entryPoll = Timer.periodic(const Duration(seconds: 2), (_) => _pollRoomEntryEvents());
   _seatPoll = Timer.periodic(const Duration(seconds: 2), (_) => loadRoomMembers());
 }
+
+  Future<void> _pollRoomEntryEvents() async {
+    try {
+      final result = await api.getRoomEntryEvents(widget.token, widget.roomId);
+      final rawEvents = result['events'];
+      if (rawEvents is! List) return;
+      final fresh = <Map<String, dynamic>>[];
+      for (final raw in rawEvents) {
+        if (raw is! Map) continue;
+        final event = Map<String, dynamic>.from(raw);
+        final id = (event['id'] ?? '').toString();
+        if (id.isEmpty || !_seenRoomEntryIds.add(id)) continue;
+        fresh.add(event);
+      }
+      if (!_entryEventsInitialized) {
+        _entryEventsInitialized = true;
+        if (fresh.isNotEmpty && mounted) {
+          setState(() {
+            _roomEntryFeed
+              ..clear()
+              ..addAll(fresh.take(100));
+          });
+        }
+        return;
+      }
+      if (fresh.isEmpty || !mounted) return;
+      setState(() {
+        _roomEntryFeed.insertAll(0, fresh);
+        if (_roomEntryFeed.length > 100) {
+          _roomEntryFeed.removeRange(100, _roomEntryFeed.length);
+        }
+      });
+    } catch (e) {
+      debugPrint('Room entry notification poll failed: $e');
+    }
+  }
 
   Future<void> _pollRoomGiftEvents() async {
     try {
@@ -13011,6 +13107,7 @@ child: Column(
                       roomId: widget.roomId,
                       selectedFeed: _roomFeedTab,
                       giftEvents: _roomGiftFeed,
+                      entryEvents: _roomEntryFeed,
                       systemNotice: _roomSystemNotice,
                       showComposer: _roomChatOpen,
                       emojiMode: _roomChatOpen && _roomCustomEmojiOpen,
