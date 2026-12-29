@@ -205,6 +205,16 @@ await pool.query(`
     )
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS room_presence_room_idx ON room_presence(room_id, last_seen DESC)`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS room_entry_events (
+      id UUID PRIMARY KEY,
+      room_id UUID NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS room_entry_events_room_created_idx ON room_entry_events(room_id, created_at DESC)`);
+
   // A room can host at most three independent DJ ingress sessions.
   await pool.query(`
     CREATE TABLE IF NOT EXISTS room_dj_sessions (
@@ -1419,10 +1429,35 @@ app.post("/api/rooms/:roomId/presence", authMiddleware, async (req, res) => {
       ON CONFLICT (user_id) DO UPDATE
       SET room_id = EXCLUDED.room_id, entered_at = NOW(), last_seen = NOW()
     `, [req.user.id, req.params.roomId]);
+    await pool.query(
+      `INSERT INTO room_entry_events(id, room_id, user_id, created_at) VALUES (gen_random_uuid(), $1, $2, NOW())`,
+      [req.params.roomId, req.user.id]
+    );
     res.json({ message: "Room presence started", room: room.rows[0] });
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: "Could not start room presence" });
+  }
+});
+
+app.get("/api/rooms/:roomId/entry-events", authMiddleware, async (req, res) => {
+  if (!pool) return res.status(503).json({ message: "Database is not configured" });
+  try {
+    const result = await pool.query(`
+      SELECT e.id, e.created_at, u.username AS sender_name,
+             COALESCE(u.display_name, u.username) AS display_name,
+             u.avatar_url AS sender_avatar, u.public_uid
+      FROM room_entry_events e
+      JOIN users u ON u.id = e.user_id
+      WHERE e.room_id = $1
+        AND e.created_at >= NOW() - INTERVAL '10 minutes'
+      ORDER BY e.created_at DESC
+      LIMIT 100
+    `, [req.params.roomId]);
+    res.json({ events: result.rows });
+  } catch (error) {
+    console.error("Room entry events failed:", error);
+    res.status(500).json({ message: "Could not load room entry events" });
   }
 });
 
