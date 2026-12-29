@@ -13068,11 +13068,21 @@ SafeArea(
         );
       }
 
+      // Reserve only the horizontal button-row height in the room Column.
+      // The taller Game/Gift artwork paints upward from the same bottom edge
+      // without stealing the chat feed's available height.
       return SizedBox(
         width: width,
-        height: height,
-        child: Stack(
-          fit: StackFit.expand,
+        height: rowHeight,
+        child: OverflowBox(
+          alignment: Alignment.bottomCenter,
+          minHeight: height,
+          maxHeight: height,
+          child: SizedBox(
+            width: width,
+            height: height,
+            child: Stack(
+              fit: StackFit.expand,
           children: [
             Positioned(
               left: rowLeft,
@@ -13414,9 +13424,10 @@ SafeArea(
               size: largeHitSize,
               onTap: _openRoomGiftSheet,
             ),
-          ],
+            ],
+          ),
         ),
-      );
+      ),
     },
     ),
   ),
