@@ -10411,7 +10411,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
         child: FractionallySizedBox(
           widthFactor: 0.70,
           child: Container(
-            margin: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+            margin: const EdgeInsets.fromLTRB(8, 4, 8, 4),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(22),
