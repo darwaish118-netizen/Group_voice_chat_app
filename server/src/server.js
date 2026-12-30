@@ -1429,11 +1429,17 @@ app.post("/api/rooms/:roomId/presence", authMiddleware, async (req, res) => {
       ON CONFLICT (user_id) DO UPDATE
       SET room_id = EXCLUDED.room_id, entered_at = NOW(), last_seen = NOW()
     `, [req.user.id, req.params.roomId]);
-    await pool.query(
-      `INSERT INTO room_entry_events(id, room_id, user_id, created_at) VALUES (gen_random_uuid(), $1, $2, NOW())`,
+    const entryEvent = await pool.query(
+      `INSERT INTO room_entry_events(id, room_id, user_id, created_at)
+       VALUES (gen_random_uuid(), $1, $2, NOW())
+       RETURNING id, created_at`,
       [req.params.roomId, req.user.id]
     );
-    res.json({ message: "Room presence started", room: room.rows[0] });
+    res.json({
+      message: "Room presence started",
+      room: room.rows[0],
+      entry_event: entryEvent.rows[0]
+    });
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: "Could not start room presence" });
@@ -1450,10 +1456,19 @@ app.get("/api/rooms/:roomId/entry-events", authMiddleware, async (req, res) => {
       FROM room_entry_events e
       JOIN users u ON u.id = e.user_id
       WHERE e.room_id = $1
-        AND e.created_at >= NOW() - INTERVAL '10 minutes'
-      ORDER BY e.created_at DESC
+        AND e.created_at >= to_timestamp($2::double precision / 1000.0)
+        -- A returning user must not receive their own entries from earlier visits.
+        -- Keep their current visit event, while continuing to deliver every entry
+        -- from other users who enter during this room session.
+        AND (e.user_id <> $3 OR e.id = $4::uuid)
+      ORDER BY e.created_at DESC, e.id DESC
       LIMIT 100
-    `, [req.params.roomId]);
+    `, [
+      req.params.roomId,
+      Number(req.query.since || 0),
+      req.user.id,
+      req.query.sessionEntryId
+    ]);
     res.json({ events: result.rows });
   } catch (error) {
     console.error("Room entry events failed:", error);
