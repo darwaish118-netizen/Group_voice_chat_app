@@ -214,6 +214,9 @@ await pool.query(`
     )
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS room_entry_events_room_created_idx ON room_entry_events(room_id, created_at DESC)`);
+  // Stable insertion order prevents entries with identical timestamps from being grouped/reordered.
+  await pool.query(`ALTER TABLE room_entry_events ADD COLUMN IF NOT EXISTS event_seq BIGSERIAL`);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS room_entry_events_event_seq_idx ON room_entry_events(event_seq)`);
 
   // A room can host at most three independent DJ ingress sessions.
   await pool.query(`
@@ -1450,7 +1453,7 @@ app.get("/api/rooms/:roomId/entry-events", authMiddleware, async (req, res) => {
   if (!pool) return res.status(503).json({ message: "Database is not configured" });
   try {
     const result = await pool.query(`
-      SELECT e.id, e.created_at, u.username AS sender_name,
+      SELECT e.id, e.created_at, e.event_seq, u.username AS sender_name,
              COALESCE(u.display_name, u.username) AS display_name,
              u.avatar_url AS sender_avatar, u.public_uid
       FROM room_entry_events e
@@ -1461,7 +1464,7 @@ app.get("/api/rooms/:roomId/entry-events", authMiddleware, async (req, res) => {
         -- Keep their current visit event, while continuing to deliver every entry
         -- from other users who enter during this room session.
         AND (e.user_id <> $3 OR e.id = $4::uuid)
-      ORDER BY e.created_at DESC, e.id DESC
+      ORDER BY e.event_seq ASC
       LIMIT 100
     `, [
       req.params.roomId,
