@@ -10440,15 +10440,14 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
       final avatarUrl = avatar.trim();
       return TweenAnimationBuilder<double>(
         key: ValueKey(m['id'] ?? 'room-entry'),
-        tween: Tween<double>(begin: 0, end: 1),
-        duration: const Duration(milliseconds: 420),
+        // Start beyond the right edge and glide fully to the left-aligned
+        // resting position. No opacity flash: the banner stays solid/visible.
+        tween: Tween<double>(begin: 1, end: 0),
+        duration: const Duration(milliseconds: 720),
         curve: Curves.easeOutCubic,
-        builder: (context, progress, child) => Opacity(
-          opacity: progress,
-          child: Transform.translate(
-            offset: Offset(0, (1 - progress) * 7),
-            child: child,
-          ),
+        builder: (context, progress, child) => Transform.translate(
+          offset: Offset(MediaQuery.of(context).size.width * progress, 0),
+          child: child,
         ),
         child: Align(
           alignment: Alignment.centerLeft,
@@ -11000,7 +10999,9 @@ class _VoiceRoomScreenState
   final List<Map<String, dynamic>> _roomEntryFeed = <Map<String, dynamic>>[];
   final Set<String> _seenRoomEntryIds = <String>{};
   Timer? _entryPoll;
-  bool _entryEventsInitialized = false;
+  bool _entryPollInFlight = false;
+  bool _entryQueueDraining = false;
+  final List<Map<String, dynamic>> _pendingRoomEntryEvents = <Map<String, dynamic>>[];
   int? _roomEntrySessionSinceMillis;
   String? _roomEntrySessionEventId;
   String _roomFeedTab = 'All';
@@ -11428,7 +11429,8 @@ class _VoiceRoomScreenState
       _presenceStarted = true;
       _pollRoomEntryEvents();
       _entryPoll?.cancel();
-      _entryPoll = Timer.periodic(const Duration(seconds: 2), (_) => _pollRoomEntryEvents());
+      // Frequent lightweight polling keeps separate room-entry events close to real time.
+      _entryPoll = Timer.periodic(const Duration(milliseconds: 350), (_) => _pollRoomEntryEvents());
       await _connectLiveKit();
       _presenceHeartbeat?.cancel();
       _presenceHeartbeat = Timer.periodic(const Duration(seconds: 30), (_) async {
@@ -11439,6 +11441,8 @@ class _VoiceRoomScreenState
 
   Future<void> _endPresence() async {
     _presenceHeartbeat?.cancel();
+    _entryPoll?.cancel();
+    _pendingRoomEntryEvents.clear();
     _reactionPoll?.cancel();
     _giftPoll?.cancel();
     _seatPoll?.cancel();
@@ -11973,6 +11977,8 @@ Future<void> loadRoomMembers() async {
 }
 
   Future<void> _pollRoomEntryEvents() async {
+    if (_entryPollInFlight || !mounted) return;
+    _entryPollInFlight = true;
     try {
       final sinceMillis = _roomEntrySessionSinceMillis;
       if (sinceMillis == null) return;
@@ -11989,26 +11995,48 @@ Future<void> loadRoomMembers() async {
         if (id.isEmpty || !_seenRoomEntryIds.add(id)) continue;
         fresh.add(event);
       }
-      if (!_entryEventsInitialized) {
-        _entryEventsInitialized = true;
-        if (fresh.isNotEmpty && mounted) {
-          setState(() {
-            _roomEntryFeed
-              ..clear()
-              ..addAll(fresh.take(100));
-          });
-        }
-        return;
-      }
       if (fresh.isEmpty || !mounted) return;
-      setState(() {
-        _roomEntryFeed.insertAll(0, fresh);
-        if (_roomEntryFeed.length > 100) {
-          _roomEntryFeed.removeRange(100, _roomEntryFeed.length);
-        }
-      });
+      // The API returns events in ascending event_seq order. Queue them in that
+      // order and reveal one at a time, instead of inserting a whole poll batch
+      // in a single frame (which made several entries appear together).
+      _pendingRoomEntryEvents.addAll(fresh);
+      _drainRoomEntryQueue();
     } catch (e) {
       debugPrint('Room entry notification poll failed: $e');
+    } finally {
+      _entryPollInFlight = false;
+    }
+  }
+
+  Future<void> _drainRoomEntryQueue() async {
+    if (_entryQueueDraining || !mounted) return;
+    _entryQueueDraining = true;
+    try {
+      while (_pendingRoomEntryEvents.isNotEmpty && mounted) {
+        final event = _pendingRoomEntryEvents.removeAt(0);
+        setState(() {
+          _roomEntryFeed.add(event);
+          if (_roomEntryFeed.length > 100) {
+            _roomEntryFeed.removeRange(0, _roomEntryFeed.length - 100);
+          }
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_scroll.hasClients) {
+            _scroll.animateTo(
+              _scroll.position.maxScrollExtent,
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOut,
+            );
+          }
+        });
+        // Give each banner its own visible slide-in before starting the next.
+        await Future.delayed(const Duration(milliseconds: 520));
+      }
+    } finally {
+      _entryQueueDraining = false;
+      if (_pendingRoomEntryEvents.isNotEmpty && mounted) {
+        _drainRoomEntryQueue();
+      }
     }
   }
 
