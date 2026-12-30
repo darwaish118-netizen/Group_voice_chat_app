@@ -2288,7 +2288,7 @@ return Scaffold(
                           ),
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 7),
                       Expanded(
                         child: OutlinedButton.icon(
                           onPressed: loading
@@ -10452,12 +10452,14 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
         ),
         child: Align(
           alignment: Alignment.centerLeft,
-          child: Container(
+          child: FractionallySizedBox(
+            widthFactor: 0.70,
+            child: Container(
             width: double.infinity,
-            margin: const EdgeInsets.fromLTRB(8, 5, 8, 5),
-            padding: const EdgeInsets.all(3),
+            margin: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+            padding: const EdgeInsets.all(2),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(38),
+              borderRadius: BorderRadius.circular(22),
               gradient: const LinearGradient(
                 colors: [Color(0xFFFFC84A), Color(0xFF9D4BFF), Color(0xFF28C8FF), Color(0xFFFFC84A)],
               ),
@@ -10467,10 +10469,10 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
               ],
             ),
             child: Container(
-              constraints: const BoxConstraints(minHeight: 82),
-              padding: const EdgeInsets.fromLTRB(8, 7, 14, 7),
+              constraints: const BoxConstraints(minHeight: 0),
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(34),
+                borderRadius: BorderRadius.circular(20),
                 gradient: const LinearGradient(
                   begin: Alignment.centerLeft,
                   end: Alignment.centerRight,
@@ -10481,9 +10483,9 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
               child: Row(
                 children: [
                   Container(
-                    width: 76,
-                    height: 76,
-                    padding: const EdgeInsets.all(4),
+                    width: 34,
+                    height: 34,
+                    padding: const EdgeInsets.all(2),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: const LinearGradient(
@@ -10498,12 +10500,12 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
                               fit: BoxFit.cover,
                               errorBuilder: (_, __, ___) => const ColoredBox(
                                 color: Color(0xFF17172A),
-                                child: Icon(Icons.person, color: Colors.white70, size: 38),
+                                child: Icon(Icons.person, color: Colors.white70, size: 20),
                               ),
                             )
                           : const ColoredBox(
                               color: Color(0xFF17172A),
-                              child: Icon(Icons.person, color: Colors.white70, size: 38),
+                              child: Icon(Icons.person, color: Colors.white70, size: 20),
                             ),
                     ),
                   ),
@@ -10515,20 +10517,20 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
                       children: [
                         AnimatedRainbowText(
                           text: name,
-                          fontSize: 19,
+                          fontSize: 13,
                           fontWeight: FontWeight.w900,
-                          boxHeight: 27,
+                          boxHeight: 17,
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: 1),
                         const Text(
                           "Enter the room let's make a fun",
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: Colors.white,
-                            fontSize: 16,
+                            fontSize: 11,
                             fontWeight: FontWeight.w600,
-                            height: 1.15,
+                            height: 1.1,
                             shadows: [Shadow(color: Colors.black54, blurRadius: 3)],
                           ),
                         ),
@@ -10538,6 +10540,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
                 ],
               ),
             ),
+          ),
           ),
         ),
       );
