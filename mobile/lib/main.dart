@@ -825,9 +825,14 @@ Future<Map<String, dynamic>> createRoom(
     return _handleResponse(response);
   }
 
-  Future<Map<String, dynamic>> getRoomEntryEvents(String token, String roomId) async {
+  Future<Map<String, dynamic>> getRoomEntryEvents(String token, String roomId, int sinceMillis, String sessionEntryId) async {
+    final uri = Uri.parse('$apiBaseUrl/api/rooms/$roomId/entry-events')
+        .replace(queryParameters: {
+          'since': sinceMillis.toString(),
+          'sessionEntryId': sessionEntryId,
+        });
     final response = await http.get(
-      Uri.parse('$apiBaseUrl/api/rooms/$roomId/entry-events'),
+      uri,
       headers: {'Authorization': 'Bearer $token'},
     );
     return _handleResponse(response);
@@ -10432,31 +10437,106 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
         : (m['sender_name'] ?? 'MINDO User').toString();
 
     if (m['is_room_entry'] == true) {
-      return Align(
-        alignment: Alignment.centerLeft,
-        child: FractionallySizedBox(
-          widthFactor: 0.75,
+      final avatarUrl = avatar.trim();
+      return TweenAnimationBuilder<double>(
+        key: ValueKey(m['id'] ?? 'room-entry'),
+        tween: Tween<double>(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeOutCubic,
+        builder: (context, progress, child) => Opacity(
+          opacity: progress,
+          child: Transform.translate(
+            offset: Offset(0, (1 - progress) * 7),
+            child: child,
+          ),
+        ),
+        child: Align(
+          alignment: Alignment.centerLeft,
           child: Container(
-            margin: const EdgeInsets.fromLTRB(8, 2, 8, 2),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            width: double.infinity,
+            margin: const EdgeInsets.fromLTRB(8, 5, 8, 5),
+            padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(38),
               gradient: const LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: [Color(0xFF142F86), Color(0xFF2458B8), Color(0xFF17266E)],
+                colors: [Color(0xFFFFC84A), Color(0xFF9D4BFF), Color(0xFF28C8FF), Color(0xFFFFC84A)],
               ),
-              border: Border.all(color: const Color(0xFFE9B84F), width: 1.5),
-              boxShadow: const [BoxShadow(color: Color(0x3347A5FF), blurRadius: 8)],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(name, textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900)),
-                const Text('entered the room', textAlign: TextAlign.center,
-                  style: TextStyle(color: Color(0xFFFFE5A0), fontSize: 12, fontWeight: FontWeight.w700)),
+              boxShadow: const [
+                BoxShadow(color: Color(0x887B35FF), blurRadius: 12, spreadRadius: 1),
+                BoxShadow(color: Color(0x66FFC94F), blurRadius: 7),
               ],
+            ),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 82),
+              padding: const EdgeInsets.fromLTRB(8, 7, 14, 7),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(34),
+                gradient: const LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: [Color(0xFF4B087C), Color(0xFF86118C), Color(0xFF102B91)],
+                ),
+                border: Border.all(color: const Color(0xFFFFD36A), width: 1),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 76,
+                    height: 76,
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFFFFF0A0), Color(0xFFFF9D00), Color(0xFFFFE16A)],
+                      ),
+                      boxShadow: const [BoxShadow(color: Color(0xFFFFB52E), blurRadius: 8)],
+                    ),
+                    child: ClipOval(
+                      child: avatarUrl.isNotEmpty
+                          ? Image.network(
+                              avatarUrl,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => const ColoredBox(
+                                color: Color(0xFF17172A),
+                                child: Icon(Icons.person, color: Colors.white70, size: 38),
+                              ),
+                            )
+                          : const ColoredBox(
+                              color: Color(0xFF17172A),
+                              child: Icon(Icons.person, color: Colors.white70, size: 38),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        AnimatedRainbowText(
+                          text: name,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w900,
+                          boxHeight: 27,
+                        ),
+                        const SizedBox(height: 2),
+                        const Text(
+                          "Enter the room let's make a fun",
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            height: 1.15,
+                            shadows: [Shadow(color: Colors.black54, blurRadius: 3)],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -10918,6 +10998,8 @@ class _VoiceRoomScreenState
   final Set<String> _seenRoomEntryIds = <String>{};
   Timer? _entryPoll;
   bool _entryEventsInitialized = false;
+  int? _roomEntrySessionSinceMillis;
+  String? _roomEntrySessionEventId;
   String _roomFeedTab = 'All';
   String _roomSystemNotice = '';
   Map<String, dynamic>? _activeGiftEvent;
@@ -11327,12 +11409,23 @@ class _VoiceRoomScreenState
 
   Future<void> _startPresence() async {
     try {
-      await api.startRoomPresence(widget.token, widget.roomId);
+      // Each room visit has its own event window. Capture it before the
+      // presence request so this user's own entry event is included, while
+      // older entries from previous visits are never replayed.
+      final presenceResult = await api.startRoomPresence(widget.token, widget.roomId);
+      final entryEvent = presenceResult['entry_event'];
+      final createdAt = entryEvent is Map ? DateTime.tryParse('${entryEvent['created_at'] ?? ''}') : null;
+      _roomEntrySessionSinceMillis = createdAt?.millisecondsSinceEpoch ??
+          DateTime.now().millisecondsSinceEpoch;
+      _roomEntrySessionEventId = (entryEvent is Map ? entryEvent['id'] : null)?.toString();
       if (!mounted) {
         await api.endRoomPresence(widget.token, widget.roomId);
         return;
       }
       _presenceStarted = true;
+      _pollRoomEntryEvents();
+      _entryPoll?.cancel();
+      _entryPoll = Timer.periodic(const Duration(seconds: 2), (_) => _pollRoomEntryEvents());
       await _connectLiveKit();
       _presenceHeartbeat?.cancel();
       _presenceHeartbeat = Timer.periodic(const Duration(seconds: 30), (_) async {
@@ -11873,14 +11966,16 @@ Future<void> loadRoomMembers() async {
   _reactionPoll = Timer.periodic(const Duration(seconds: 2), (_) => _pollRoomReactions());
   _pollRoomGiftEvents();
   _giftPoll = Timer.periodic(const Duration(seconds: 2), (_) => _pollRoomGiftEvents());
-  _pollRoomEntryEvents();
-  _entryPoll = Timer.periodic(const Duration(seconds: 2), (_) => _pollRoomEntryEvents());
   _seatPoll = Timer.periodic(const Duration(seconds: 2), (_) => loadRoomMembers());
 }
 
   Future<void> _pollRoomEntryEvents() async {
     try {
-      final result = await api.getRoomEntryEvents(widget.token, widget.roomId);
+      final sinceMillis = _roomEntrySessionSinceMillis;
+      if (sinceMillis == null) return;
+      final sessionEntryId = _roomEntrySessionEventId;
+      if (sessionEntryId == null || sessionEntryId.isEmpty) return;
+      final result = await api.getRoomEntryEvents(widget.token, widget.roomId, sinceMillis, sessionEntryId);
       final rawEvents = result['events'];
       if (rawEvents is! List) return;
       final fresh = <Map<String, dynamic>>[];
