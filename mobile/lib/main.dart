@@ -10456,7 +10456,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
             widthFactor: 0.70,
             child: Container(
             width: double.infinity,
-            margin: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+            margin: const EdgeInsets.fromLTRB(8, 4, 8, 4),
             padding: const EdgeInsets.all(2),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(22),
