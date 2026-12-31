@@ -9921,6 +9921,10 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
   final FocusNode _inputFocus = FocusNode();
   final ScrollController _scroll = ScrollController();
   final List<Map<String, dynamic>> _messages = [];
+  // Remember entry banners that have already played their entrance animation.
+  // ListView may dispose/rebuild off-screen rows while scrolling; those rows
+  // must return directly to their resting position instead of animating again.
+  final Set<String> _roomEntryAnimationsPlayed = <String>{};
   Timer? _poll;
   Timer? _bubbleRefresh;
   String _activeChatBubbleKey = 'mindo_default';
@@ -10438,12 +10442,17 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
 
     if (m['is_room_entry'] == true) {
       final avatarUrl = avatar.trim();
+      final entryAnimationId = (m['id'] ?? 'room-entry').toString();
+      // Play the slide-in only on the first render of this event. ListView
+      // can recycle an off-screen row during scrolling; the same event must
+      // not replay its entrance effect when it becomes visible again.
+      final playEntryAnimation = _roomEntryAnimationsPlayed.add(entryAnimationId);
       return TweenAnimationBuilder<double>(
-        key: ValueKey(m['id'] ?? 'room-entry'),
-        // Start beyond the right edge and glide fully to the left-aligned
-        // resting position. No opacity flash: the banner stays solid/visible.
-        tween: Tween<double>(begin: 1, end: 0),
-        duration: const Duration(milliseconds: 720),
+        key: ValueKey(entryAnimationId),
+        tween: Tween<double>(begin: playEntryAnimation ? 1 : 0, end: 0),
+        duration: playEntryAnimation
+            ? const Duration(milliseconds: 720)
+            : Duration.zero,
         curve: Curves.easeOutCubic,
         builder: (context, progress, child) => Transform.translate(
           offset: Offset(MediaQuery.of(context).size.width * progress, 0),
