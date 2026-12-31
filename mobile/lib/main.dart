@@ -10746,19 +10746,6 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
         '_feed_type': 'system',
       });
     }
-    if (widget.selectedFeed == 'All') {
-      items.addAll(widget.entryEvents.map((event) {
-        final name = (event['display_name'] ?? event['sender_name'] ?? 'Someone').toString();
-        return <String, dynamic>{
-          'id': 'room-entry-${event['id']}',
-          'sender_name': name,
-          'sender_avatar': (event['sender_avatar'] ?? '').toString(),
-          'body': 'entered the room',
-          'is_room_entry': true,
-          '_feed_type': 'entry',
-        };
-      }));
-    }
     if (widget.selectedFeed != 'Gift') {
       items.addAll(_messages.map((m) => {...m, '_feed_type': 'chat'}));
     }
@@ -10775,6 +10762,7 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
         final quantityText = quantity > 1 ? ' ×$quantity' : '';
         return <String, dynamic>{
           'id': 'gift-${event['id'] ?? event.hashCode}',
+          'created_at': event['created_at'] ?? event['event_at'] ?? event['timestamp'],
           'body': 'sent $gift $giftEmoji$quantityText to $receiver',
           'sender_name': sender,
           'sender_avatar': (event['sender_avatar'] ?? event['sender_avatar_url'] ?? '').toString(),
@@ -10788,7 +10776,46 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
         };
       }));
     }
-    return items;
+    // Room entries join the same feed as chat and gifts. This means an entry
+    // received while people are chatting is inserted at its event-time place
+    // in the conversation instead of being pinned above the whole chat.
+    if (widget.selectedFeed == 'All') {
+      items.addAll(widget.entryEvents.map((event) => <String, dynamic>{
+        'id': 'room-entry-${event['id'] ?? event.hashCode}',
+        'created_at': event['created_at'] ?? event['event_at'] ?? event['timestamp'],
+        'event_seq': event['event_seq'],
+        'sender_name': (event['display_name'] ?? event['sender_name'] ?? 'Someone').toString(),
+        'sender_avatar': (event['sender_avatar'] ?? event['sender_avatar_url'] ?? '').toString(),
+        'body': 'entered the room',
+        'is_room_entry': true,
+        '_feed_type': 'entry',
+      }));
+    }
+
+    // Sort all supported room activity by the server event timestamp. Stable
+    // ordering is retained for equal/missing timestamps so events do not jump
+    // around during the two-second polling refresh.
+    DateTime? eventTime(Map<String, dynamic> item) {
+      final raw = item['created_at'] ?? item['event_at'] ?? item['timestamp'] ?? item['sent_at'];
+      if (raw is DateTime) return raw;
+      if (raw is num) {
+        final value = raw.toInt();
+        return DateTime.fromMillisecondsSinceEpoch(value < 1000000000000 ? value * 1000 : value);
+      }
+      if (raw != null) return DateTime.tryParse(raw.toString());
+      return null;
+    }
+    final indexed = items.asMap().entries.toList();
+    indexed.sort((a, b) {
+      final ta = eventTime(a.value);
+      final tb = eventTime(b.value);
+      if (ta == null && tb == null) return a.key.compareTo(b.key);
+      if (ta == null) return 1;
+      if (tb == null) return -1;
+      final comparison = ta.compareTo(tb);
+      return comparison != 0 ? comparison : a.key.compareTo(b.key);
+    });
+    return indexed.map((entry) => entry.value).toList();
   }
 
   @override
@@ -10827,6 +10854,9 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
                 ),
               ),
             ),
+          // Chat, room-entry and gift activity now share one chronological
+          // ListView; incoming entries appear between the messages around
+          // their event time and never scroll independently in a pinned area.
           Expanded(
             child: _loading && _messages.isEmpty
                 ? const SizedBox.shrink()
@@ -12020,19 +12050,8 @@ Future<void> loadRoomMembers() async {
             _roomEntryFeed.removeRange(0, _roomEntryFeed.length - 100);
           }
         });
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          // The feed's ScrollController belongs to RoomChatSheet, not
-          // VoiceRoomScreenState. Use the mounted child state so the new
-          // entry is brought into view without referencing an undefined field.
-          final chatState = _roomChatKey.currentState;
-          if (chatState != null && chatState._scroll.hasClients) {
-            chatState._scroll.animateTo(
-              chatState._scroll.position.maxScrollExtent,
-              duration: const Duration(milliseconds: 260),
-              curve: Curves.easeOut,
-            );
-          }
-        });
+        // Do not scroll the chat when an entry arrives. Entry banners are
+        // rendered in a separate fixed region above the message ListView.
         // Give each banner its own visible slide-in before starting the next.
         await Future.delayed(const Duration(milliseconds: 520));
       }
