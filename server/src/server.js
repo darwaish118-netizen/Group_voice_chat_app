@@ -3493,6 +3493,7 @@ app.get("/api/rooms/:roomId/members", authMiddleware, async (req, res) => {
         u.avatar_url,
         u.signature,
         u.level,
+        CASE WHEN u.id = $2 THEN 'owner' WHEN EXISTS (SELECT 1 FROM room_moderators rm WHERE rm.room_id = rs.room_id AND rm.user_id = u.id) THEN 'moderator' ELSE 'member' END AS room_role,
         COALESCE((SELECT MAX(lc.level_number) FROM level_config lc JOIN user_level_stats uls ON uls.user_id = u.id WHERE lc.level_type = 'wealth' AND lc.min_coins IS NOT NULL AND lc.min_coins <= uls.wealth_value), 1) AS wealth_level,
         COALESCE((SELECT MAX(lc.level_number) FROM level_config lc JOIN user_level_stats uls ON uls.user_id = u.id WHERE lc.level_type = 'charm' AND lc.min_coins IS NOT NULL AND lc.min_coins <= uls.charm_value), 1) AS charm_level,
         (SELECT lc.icon_url FROM level_config lc JOIN user_level_stats uls ON uls.user_id = u.id WHERE lc.level_type = 'wealth' AND lc.min_coins IS NOT NULL AND lc.min_coins <= uls.wealth_value ORDER BY lc.level_number DESC LIMIT 1) AS wealth_level_icon_url,
@@ -3502,7 +3503,7 @@ app.get("/api/rooms/:roomId/members", authMiddleware, async (req, res) => {
       WHERE rs.room_id = $1
       ORDER BY rs.seat_number ASC
       `,
-      [req.params.roomId]
+      [req.params.roomId, room.owner_id]
     );
 
     const occupiedSeats = new Map();
@@ -3518,6 +3519,7 @@ app.get("/api/rooms/:roomId/members", authMiddleware, async (req, res) => {
         level: row.level,
         wealth_level: Number(row.wealth_level || 1),
         charm_level: Number(row.charm_level || 1),
+        room_role: row.room_role || 'member',
         wealth_level_icon_url: row.wealth_level_icon_url,
         charm_level_icon_url: row.charm_level_icon_url,
       });
@@ -3579,6 +3581,7 @@ app.get("/api/rooms/:roomId/members", authMiddleware, async (req, res) => {
         u.avatar_url,
         u.signature,
         u.level,
+        CASE WHEN u.id = $2 THEN 'owner' WHEN EXISTS (SELECT 1 FROM room_moderators rm WHERE rm.room_id = rp.room_id AND rm.user_id = u.id) THEN 'moderator' ELSE 'member' END AS room_role,
         rs.seat_number
       FROM room_presence rp
       JOIN users u ON u.id = rp.user_id
@@ -3588,7 +3591,7 @@ app.get("/api/rooms/:roomId/members", authMiddleware, async (req, res) => {
         AND rp.last_seen >= NOW() - INTERVAL '90 seconds'
       ORDER BY (rs.seat_number IS NULL) ASC, rs.seat_number ASC, u.username ASC
       `,
-      [req.params.roomId]
+      [req.params.roomId, room.owner_id]
     );
 
     res.json({
@@ -3607,6 +3610,7 @@ app.get("/api/rooms/:roomId/members", authMiddleware, async (req, res) => {
         avatar_url: row.avatar_url,
         signature: row.signature,
         level: row.level,
+        room_role: row.room_role || 'member',
         seat_number: row.seat_number == null ? null : Number(row.seat_number),
       })),
       memberCount: Number(presenceCounts.member_count || 0),
@@ -3723,6 +3727,19 @@ app.post(
         );
         await client.query("COMMIT");
         return res.json({ message: "Seat unblocked", seatNumber });
+      }
+      if (action === "remove_admin") {
+        if (!isOwner) {
+          await client.query("ROLLBACK");
+          return res.status(403).json({ message: "Only the room owner can remove a moderator" });
+        }
+        if (!targetUserId || targetUserId === room.owner_id) {
+          await client.query("ROLLBACK");
+          return res.status(400).json({ message: "Choose a valid room member" });
+        }
+        await client.query(`DELETE FROM room_moderators WHERE room_id = $1 AND user_id = $2`, [room.id, targetUserId]);
+        await client.query("COMMIT");
+        return res.json({ message: "Room moderator removed" });
       }
       if (action === "set_admin") {
         if (!isOwner) {
