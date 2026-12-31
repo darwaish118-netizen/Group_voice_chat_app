@@ -11652,6 +11652,111 @@ void _roomMessage(String message) {
   );
 }
 
+Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) async {
+  final targetId = (member['id'] ?? member['user_id'] ?? '').toString();
+  if (targetId.isEmpty) return;
+  final isSelf = currentUserId != null && targetId == currentUserId;
+  final role = (member['room_role'] ?? member['role'] ?? 'member').toString().toLowerCase();
+  final isTargetOwner = role == 'owner';
+  final isTargetAdmin = role == 'moderator' || role == 'admin';
+  final canManage = _isRoomOwner || _isRoomModerator;
+  final canManageAdmin = _isRoomOwner && !isTargetOwner && !isSelf;
+  bool following = false;
+  bool followLoaded = false;
+  try {
+    final status = await api.getFollowStatus(widget.token, targetId);
+    following = status['following'] == true;
+    followLoaded = true;
+  } catch (_) { followLoaded = true; }
+  if (!mounted) return;
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (sheetContext) => StatefulBuilder(builder: (sheetContext, refresh) {
+      final name = (member['display_name'] ?? member['username'] ?? 'MINDO User').toString();
+      final avatar = (member['avatar_url'] ?? '').toString();
+      Widget actionIcon(IconData icon, String tooltip, VoidCallback onTap, {Color color = const Color(0xFFFFD36A)}) =>
+        IconButton(tooltip: tooltip, onPressed: onTap, icon: Icon(icon, color: color, size: 25));
+      return SafeArea(child: Container(
+        margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+            colors: [Color(0xFF101A3A), Color(0xFF251044), Color(0xFF160D2B)]),
+          borderRadius: BorderRadius.circular(26),
+          border: Border.all(color: const Color(0xFFD9B45D), width: 1.2),
+          boxShadow: const [BoxShadow(color: Color(0x884B2B9B), blurRadius: 24, spreadRadius: 2)],
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 42, height: 4, decoration: BoxDecoration(color: Colors.white38, borderRadius: BorderRadius.circular(8))),
+          const SizedBox(height: 16),
+          GestureDetector(
+            onTap: () { Navigator.pop(sheetContext); if (isSelf) { _openPublicProfile(member); } else { _openPublicProfile(member); } },
+            child: Container(padding: const EdgeInsets.all(3), decoration: BoxDecoration(shape: BoxShape.circle,
+              border: Border.all(color: const Color(0xFFFFD36A), width: 2),
+              boxShadow: const [BoxShadow(color: Color(0x884F9BFF), blurRadius: 18)]),
+              child: CircleAvatar(radius: 43, backgroundColor: const Color(0xFF48336C),
+                backgroundImage: avatar.startsWith('http') ? NetworkImage(avatar) : null,
+                child: avatar.startsWith('http') ? null : const Icon(Icons.person, color: Colors.white, size: 42))),
+          ),
+          const SizedBox(height: 10),
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            Flexible(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800))),
+            if (isTargetOwner) const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.workspace_premium, color: Color(0xFFFFD36A), size: 18)),
+            if (isTargetAdmin) const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.admin_panel_settings, color: Color(0xFFB88CFF), size: 18)),
+          ]),
+          const SizedBox(height: 4),
+          Text('ID: ${member['public_uid'] ?? member['id'] ?? '--'}', style: const TextStyle(color: Colors.white70, fontSize: 11)),
+          if ((member['signature'] ?? '').toString().trim().isNotEmpty)
+            Padding(padding: const EdgeInsets.only(top: 7), child: Text(member['signature'].toString(), textAlign: TextAlign.center,
+              style: const TextStyle(color: Color(0xFFD7CDEB), fontSize: 12))),
+          const SizedBox(height: 14),
+          Wrap(alignment: WrapAlignment.center, spacing: 4, runSpacing: 2, children: [
+            actionIcon(following ? Icons.star : Icons.star_border, following ? 'Unfollow' : 'Follow', () async {
+              try { final result = await api.toggleFollow(widget.token, targetId); refresh(() => following = result['following'] == true); }
+              catch (e) { _roomMessage(e.toString().replaceFirst('Exception: ', '')); }
+            }),
+            actionIcon(Icons.alternate_email_rounded, 'Mention', () { Navigator.pop(sheetContext); _openRoomChat(); _roomMessage('Mention @${member['username'] ?? name}'); }),
+            actionIcon(Icons.chat_bubble_rounded, 'Private chat', () {
+              Navigator.pop(sheetContext);
+              Navigator.push(context, MaterialPageRoute(builder: (_) => PrivateChatScreen(token: widget.token,
+                userId: targetId, userName: name, avatarUrl: avatar)));
+            }),
+            actionIcon(Icons.card_giftcard_rounded, 'Send gift', () { Navigator.pop(sheetContext); _openRoomGiftSheet(); }),
+          ]),
+          if (!isSelf && seatNumber != null && canManage) ...[
+            const Divider(color: Colors.white24, height: 20),
+            Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
+              actionIcon(Icons.mic, 'Invite / remove seat', () async {
+                Navigator.pop(sheetContext);
+                if (seatNumber != null) await _runRoomAction('remove_from_seat', seatNumber: seatNumber, targetUserId: targetId);
+              }),
+              actionIcon(mutedSeatNumbers.contains(seatNumber) ? Icons.mic : Icons.mic_off, 'Mute / unmute microphone', () async {
+                final muted = mutedSeatNumbers.contains(seatNumber);
+                Navigator.pop(sheetContext);
+                await _runRoomAction(muted ? 'unmute_mic' : 'mute_mic', seatNumber: seatNumber, targetUserId: targetId);
+              }),
+              if (_isRoomOwner)
+                actionIcon(isTargetAdmin ? Icons.admin_panel_settings : Icons.add_moderator, isTargetAdmin ? 'Remove admin' : 'Assign admin', () async {
+                  Navigator.pop(sheetContext);
+                  await _runRoomAction(isTargetAdmin ? 'remove_admin' : 'set_admin', seatNumber: seatNumber, targetUserId: targetId);
+                }, color: const Color(0xFFB88CFF)),
+              if (_isRoomOwner)
+                actionIcon(Icons.logout_rounded, 'Kick out', () async {
+                  Navigator.pop(sheetContext);
+                  await _runRoomAction('kick_user', seatNumber: seatNumber, targetUserId: targetId);
+                }, color: Colors.redAccent),
+            ]),
+          ],
+          if (!followLoaded) const Padding(padding: EdgeInsets.only(top: 6), child: SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 1.5))),
+        ]),
+      ));
+    }),
+  );
+}
+
 Future<void> _openPublicProfile(Map<String, dynamic> member) async {
   final publicId = (member['id'] ?? '').toString();
   if (publicId.isEmpty) return;
@@ -12968,10 +13073,10 @@ actions: [
 
 final member = seatMembers[index + 1];
 return InkWell(
-  onTap: () => _showSeatActionSheet(
-    seatNumber: index + 1,
-    member: member,
-  ),
+  onTap: () {
+    if (member != null) { _openMiniProfile(member, seatNumber: index + 1); }
+    else { _showSeatActionSheet(seatNumber: index + 1, member: null); }
+  },
 child: Column(
   children: [
     Builder(
@@ -13173,28 +13278,18 @@ child: Column(
     // Keep the username below the full speaking-wave diameter.
     // This reserved gap is constant, so the name never jumps when speaking starts/stops.
     SizedBox(height: widget.seatCount >= 20 ? 8 : widget.seatCount >= 15 ? 12 : 24),
-    Text(
-      (() {
-        if (blockedSeatNumbers.contains(index + 1)) return 'Locked';
-        final member = seatMembers[index + 1];
-        final displayName = member?['display_name']?.toString().trim();
-        final username = member?['username']?.toString().trim();
-
-        if (displayName != null && displayName.isNotEmpty) {
-          return displayName;
-        }
-        if (username != null && username.isNotEmpty) {
-          return username;
-        }
-        return speaker;
-      })(),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: const TextStyle(
-        color: Colors.white,
-        fontSize: 11,
-      ),
-    ),
+    Builder(builder: (context) {
+      final member = seatMembers[index + 1];
+      final displayName = (member?['display_name'] ?? member?['username'] ?? speaker).toString();
+      final role = (member?['room_role'] ?? 'member').toString().toLowerCase();
+      return Row(mainAxisSize: MainAxisSize.min, children: [
+        Flexible(child: Text(blockedSeatNumbers.contains(index + 1) ? 'Locked' : displayName,
+          maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: Colors.white, fontSize: 11))),
+        if (role == 'owner') const Icon(Icons.workspace_premium, color: Color(0xFFFFD36A), size: 11),
+        if (role == 'moderator' || role == 'admin') const Icon(Icons.admin_panel_settings, color: Color(0xFFB88CFF), size: 11),
+      ]);
+    }),
   ],
 ),
 );
