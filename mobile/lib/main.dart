@@ -10737,15 +10737,11 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
 
   List<Map<String, dynamic>> _visibleFeedItems() {
     final items = <Map<String, dynamic>>[];
-    if (widget.selectedFeed == 'All' && _messages.isNotEmpty &&
-        widget.systemNotice.trim().isNotEmpty) {
-      items.add({
-        'id': 'mindo-system-notice',
-        'body': widget.systemNotice.trim(),
-        'is_system_notice': true,
-        '_feed_type': 'system',
-      });
-    }
+    // The system notice is the first item in the All feed, not a separate
+    // widget above the ListView. It therefore scrolls naturally with chat,
+    // gifts and entry events and never jumps when the first chat arrives.
+    final hasSystemNotice = widget.selectedFeed == 'All' &&
+        widget.systemNotice.trim().isNotEmpty;
     if (widget.selectedFeed != 'Gift') {
       items.addAll(_messages.map((m) => {...m, '_feed_type': 'chat'}));
     }
@@ -10815,7 +10811,16 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
       final comparison = ta.compareTo(tb);
       return comparison != 0 ? comparison : a.key.compareTo(b.key);
     });
-    return indexed.map((entry) => entry.value).toList();
+    final orderedItems = indexed.map((entry) => entry.value).toList();
+    if (hasSystemNotice) {
+      orderedItems.insert(0, {
+        'id': 'mindo-system-notice',
+        'body': widget.systemNotice.trim(),
+        'is_system_notice': true,
+        '_feed_type': 'system',
+      });
+    }
+    return orderedItems;
   }
 
   @override
@@ -10828,32 +10833,6 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
         mainAxisSize: MainAxisSize.max,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (widget.selectedFeed == 'All' && _messages.isEmpty &&
-              widget.systemNotice.trim().isNotEmpty)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FractionallySizedBox(
-                widthFactor: 0.70,
-                child: Container(
-                  margin: const EdgeInsets.fromLTRB(8, 0, 8, 3),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(22),
-                    gradient: const LinearGradient(
-                      begin: Alignment.centerLeft,
-                      end: Alignment.centerRight,
-                      colors: [Color(0xFF202C79), Color(0xFF8A176D), Color(0xFFFF6A19)],
-                    ),
-                    border: Border.all(color: const Color(0xFFFF8BCB), width: 1.5),
-                    boxShadow: [BoxShadow(color: Color(0x3BFF3DBB), blurRadius: 10)],
-                  ),
-                  child: Text(
-                    widget.systemNotice.trim(),
-                    style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800),
-                  ),
-                ),
-              ),
-            ),
           // Chat, room-entry and gift activity now share one chronological
           // ListView; incoming entries appear between the messages around
           // their event time and never scroll independently in a pinned area.
@@ -13244,8 +13223,8 @@ child: Column(
                     }).toList()),
                   ),
                 ),
-                // Feed tabs remain fixed; system notice is anchored to the
-                // feed when idle and scrolls with chat once messages arrive.
+                // Feed tabs remain fixed; the system notice is a normal first
+                // item in the All ListView and scrolls with the whole feed.
                 Expanded(
                   // Keep the existing top boundary and let the feed use the
                   // full remaining height. The bottom controls are a separate
