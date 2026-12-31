@@ -12021,9 +12021,13 @@ Future<void> loadRoomMembers() async {
           }
         });
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (_scroll.hasClients) {
-            _scroll.animateTo(
-              _scroll.position.maxScrollExtent,
+          // The feed's ScrollController belongs to RoomChatSheet, not
+          // VoiceRoomScreenState. Use the mounted child state so the new
+          // entry is brought into view without referencing an undefined field.
+          final chatState = _roomChatKey.currentState;
+          if (chatState != null && chatState._scroll.hasClients) {
+            chatState._scroll.animateTo(
+              chatState._scroll.position.maxScrollExtent,
               duration: const Duration(milliseconds: 260),
               curve: Curves.easeOut,
             );
