@@ -10648,6 +10648,13 @@ class _RoomChatSheetState extends State<RoomChatSheet> {
                 'username': m['sender_username'] ?? m['sender_name'] ?? name,
                 'avatar_url': avatar,
                 'room_role': m['room_role'] ?? m['role'] ?? 'member',
+                'gender': m['gender'],
+                'country': m['country'],
+                'country_flag': m['country_flag'] ?? m['flag'] ?? m['country_emoji'],
+                'wealth_level': m['wealth_level'],
+                'wealth_level_icon_url': m['wealth_level_icon_url'],
+                'charm_level': m['charm_level'],
+                'charm_level_icon_url': m['charm_level_icon_url'],
                 'agency_name': m['agency_name'], 'agency_id': m['agency_id'],
                 'agency_country_flag': m['agency_country_flag'], 'agency_avatar_url': m['agency_avatar_url'],
               }),
@@ -11682,6 +11689,13 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
   final memberPublicUid = (member['public_uid'] ?? member['user_public_uid'] ?? '').toString();
   final isTargetOwner = role == 'owner' || (widget.ownerPublicUid.isNotEmpty && memberPublicUid == widget.ownerPublicUid);
   final isTargetAdmin = role == 'moderator' || role == 'admin';
+  final int? resolvedSeatNumber = seatNumber ?? (() {
+    for (final entry in seatMembers.entries) {
+      if (entry.value['id']?.toString() == targetId) return entry.key;
+    }
+    final parsed = int.tryParse('${member['seat_number'] ?? ''}');
+    return parsed;
+  })();
   final canManage = _isRoomOwner || _isRoomModerator;
   final canManageAdmin = _isRoomOwner && !isTargetOwner && !isSelf;
   bool following = false;
@@ -11705,8 +11719,9 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
       final agencyFlag = (member['agency_country_flag'] ?? member['agency_flag'] ?? member['agency']?['flag'] ?? '').toString();
       final agencyDp = (member['agency_avatar_url'] ?? member['agency_dp'] ?? member['agency']?['avatar_url'] ?? '').toString();
       final hasAgency = agencyName.isNotEmpty && agencyName.toLowerCase() != 'no agency';
-      final seated = seatNumber != null;
-      final seatMuted = seated && mutedSeatNumbers.contains(seatNumber);
+      final activeSeatNumber = resolvedSeatNumber;
+      final seated = activeSeatNumber != null;
+      final seatMuted = seated && mutedSeatNumbers.contains(activeSeatNumber);
       const gold = Color(0xFFFFD45E);
       const pink = Color(0xFFFF48C8);
       const purple = Color(0xFF9D43FF);
@@ -11755,7 +11770,7 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
         );
 
       final screenSize = MediaQuery.of(sheetContext).size;
-      final double miniProfileHeight = (screenSize.height * 0.55).clamp(420.0, 590.0).toDouble();
+      final double miniProfileHeight = (screenSize.height * 0.49).clamp(380.0, 530.0).toDouble();
       return SafeArea(
         top: false,
         child: Align(
@@ -11798,9 +11813,43 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
                       style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900, shadows: [Shadow(color: Color(0xFFFFC34D), blurRadius: 8)]))),
                   ]),
                   const SizedBox(height: 3),
-                  Text('ID: ${member['public_uid'] ?? member['id'] ?? '--'}',
-                    style: const TextStyle(color: Color(0xFFE5C9FF), fontSize: 13, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 8),
+                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Text('ID: ${member['public_uid'] ?? member['id'] ?? '--'}',
+                      style: const TextStyle(color: Color(0xFFE5C9FF), fontSize: 13, fontWeight: FontWeight.w700)),
+                    const SizedBox(width: 7),
+                    Icon(
+                      (['female', 'woman', 'f'].contains((member['gender'] ?? '').toString().trim().toLowerCase()))
+                          ? Icons.female_rounded
+                          : Icons.male_rounded,
+                      color: (['female', 'woman', 'f'].contains((member['gender'] ?? '').toString().trim().toLowerCase()))
+                          ? const Color(0xFFFF72C8) : const Color(0xFF52C7FF),
+                      size: 17,
+                    ),
+                  ]),
+                  const SizedBox(height: 5),
+                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Text(
+                      (member['country_flag'] ?? member['flag'] ?? member['country_emoji'] ?? '🌐').toString(),
+                      style: const TextStyle(fontSize: 17),
+                    ),
+                    const SizedBox(width: 9),
+                    if ((member['wealth_level_icon_url'] ?? '').toString().isNotEmpty)
+                      Image.network(member['wealth_level_icon_url'].toString(), width: 17, height: 17, errorBuilder: (_, __, ___) => const Icon(Icons.diamond, color: Color(0xFFFFC45C), size: 16))
+                    else
+                      const Icon(Icons.diamond_rounded, color: Color(0xFFFFC45C), size: 16),
+                    const SizedBox(width: 3),
+                    Text('W ${member['wealth_level'] ?? member['level'] ?? 1}',
+                      style: const TextStyle(color: Color(0xFFFFD36C), fontSize: 12, fontWeight: FontWeight.w800)),
+                    const SizedBox(width: 10),
+                    if ((member['charm_level_icon_url'] ?? '').toString().isNotEmpty)
+                      Image.network(member['charm_level_icon_url'].toString(), width: 17, height: 17, errorBuilder: (_, __, ___) => const Icon(Icons.favorite_rounded, color: Color(0xFFFF72B7), size: 16))
+                    else
+                      const Icon(Icons.favorite_rounded, color: Color(0xFFFF72B7), size: 16),
+                    const SizedBox(width: 3),
+                    Text('C ${member['charm_level'] ?? 1}',
+                      style: const TextStyle(color: Color(0xFFFF9ACD), fontSize: 12, fontWeight: FontWeight.w800)),
+                  ]),
+                  const SizedBox(height: 6),
                   if (hasAgency) Container(
                     width: double.infinity, height: 52, padding: const EdgeInsets.symmetric(horizontal: 8),
                     decoration: BoxDecoration(borderRadius: BorderRadius.circular(22),
@@ -11823,6 +11872,7 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
                     ]),
                   ),
                   if (hasAgency) const SizedBox(height: 8),
+                  const Spacer(),
                   if (!isSelf) Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
                     roleBadge(),
                     neonAction(Icons.favorite_rounded, following ? 'Unfollow' : 'Follow', () async {
@@ -11837,36 +11887,43 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
                     }, const Color(0xFFFFA51F)),
                     neonAction(Icons.card_giftcard_rounded, 'Send gift', () { Navigator.pop(sheetContext); _openRoomGiftSheet(); }, red),
                   ]),
-                  const Spacer(),
+                  const SizedBox(height: 8),
                   Container(height: 1.5, decoration: BoxDecoration(gradient: const LinearGradient(colors: [Colors.transparent, Color(0xFFDA62FF), gold, Colors.transparent]),
                     boxShadow: const [BoxShadow(color: Color(0xAA9B35FF), blurRadius: 8)])),
                   const SizedBox(height: 10),
                   Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                    if (isSelf)
+                    if (isSelf && seated)
                       bottomControl(Icons.mic, 'Leave seat', () async {
-                        if (seatNumber == null) return;
                         Navigator.pop(sheetContext);
-                        await _runRoomAction('remove_from_seat', seatNumber: seatNumber, targetUserId: targetId);
+                        await _runRoomAction('remove_from_seat', seatNumber: activeSeatNumber, targetUserId: targetId);
                       }, green, overlay: Icons.arrow_downward_rounded),
-                    if (!isSelf && canManage && seated)
-                      bottomControl(Icons.mic, 'Remove from seat', () async {
+                    if (!isSelf && canManage)
+                      bottomControl(Icons.mic, seated ? 'Remove from seat' : 'Invite to seat', () async {
                         Navigator.pop(sheetContext);
-                        await _runRoomAction('remove_from_seat', seatNumber: seatNumber, targetUserId: targetId);
-                      }, green, overlay: Icons.arrow_upward_rounded),
+                        if (seated) {
+                          await _runRoomAction('remove_from_seat', seatNumber: activeSeatNumber, targetUserId: targetId);
+                        } else {
+                          _roomMessage('Select an available seat to invite this user.');
+                        }
+                      }, green, overlay: seated ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded),
                     if (!isSelf && canManage && seated)
-                      bottomControl(seatMuted ? Icons.mic : Icons.mic_off, seatMuted ? 'Unmute microphone' : 'Mute microphone', () async {
-                        Navigator.pop(sheetContext);
-                        await _runRoomAction(seatMuted ? 'unmute_mic' : 'mute_mic', seatNumber: seatNumber, targetUserId: targetId);
-                      }, purple),
+                      bottomControl(seatMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                        seatMuted ? 'Unmute microphone' : 'Mute microphone', () async {
+                          Navigator.pop(sheetContext);
+                          await _runRoomAction(seatMuted ? 'unmute_mic' : 'mute_mic',
+                            seatNumber: activeSeatNumber, targetUserId: targetId);
+                        }, purple),
                     if (canManageAdmin)
-                      bottomControl(isTargetAdmin ? Icons.admin_panel_settings : Icons.shield, isTargetAdmin ? 'Remove admin' : 'Assign admin', () async {
-                        Navigator.pop(sheetContext);
-                        await _runRoomAction(isTargetAdmin ? 'remove_admin' : 'set_admin', seatNumber: seatNumber, targetUserId: targetId);
-                      }, purple, overlay: isTargetAdmin ? null : Icons.add),
+                      bottomControl(isTargetAdmin ? Icons.person_remove_alt_1_rounded : Icons.person_add_alt_1_rounded,
+                        isTargetAdmin ? 'Remove admin' : 'Assign admin', () async {
+                          Navigator.pop(sheetContext);
+                          await _runRoomAction(isTargetAdmin ? 'remove_admin' : 'set_admin',
+                            seatNumber: activeSeatNumber, targetUserId: targetId);
+                        }, purple),
                     if (_isRoomOwner && !isSelf && !isTargetOwner)
                       bottomControl(Icons.logout_rounded, 'Kick out', () async {
                         Navigator.pop(sheetContext);
-                        await _runRoomAction('kick_user', seatNumber: seatNumber, targetUserId: targetId);
+                        await _runRoomAction('kick_user', seatNumber: activeSeatNumber, targetUserId: targetId);
                       }, red),
                   ]),
                   if (!followLoaded) const Padding(padding: EdgeInsets.only(top: 7), child: SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 1.5, color: gold))),
