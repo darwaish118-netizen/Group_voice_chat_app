@@ -5088,7 +5088,7 @@ try {
                     ]),
                   )),
                 ),
-                if (_selectedTab == 0)
+                if (_selectedTab == 0) ...[
                   if (visibleRooms.isEmpty)
                     SliverFillRemaining(hasScrollBody: false, child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
                       const Text('No rooms available in this country', style: TextStyle(color: Colors.white70)),
@@ -5103,6 +5103,7 @@ try {
                     SliverPadding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 18), sliver: SliverGrid(
                       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 11, mainAxisSpacing: 11, childAspectRatio: 0.86),
                       delegate: SliverChildBuilderDelegate((context, index) => _roomCard(visibleRooms[index], sortedRooms.indexWhere((r) => (r as Map)['id']?.toString() == visibleRooms[index]['id']?.toString()) + 1), childCount: visibleRooms.length))),
+                ],
                 if (_selectedTab == 1)
                   SliverFillRemaining(hasScrollBody: true, child: Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 18), child: Column(children: [
                     Expanded(child: _mineTab == 0 ? _mineRoomList(followedRooms, 'Followed rooms will appear here') : _mineRoomList(latestRooms, 'Recently visited rooms will appear here')),
@@ -11753,7 +11754,7 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
         );
 
       final screenSize = MediaQuery.of(sheetContext).size;
-      final miniProfileHeight = (screenSize.height * 0.55).clamp(420.0, 590.0);
+      final double miniProfileHeight = (screenSize.height * 0.55).clamp(420.0, 590.0).toDouble();
       return SafeArea(
         top: false,
         child: Align(
@@ -17141,12 +17142,14 @@ class RoomRankingScreen extends StatefulWidget {
   final String token;
   final String roomId;
   final String roomName;
+  final void Function(Map<String, dynamic> member)? onOpenMiniProfile;
 
   const RoomRankingScreen({
     super.key,
     required this.token,
     required this.roomId,
     required this.roomName,
+    this.onOpenMiniProfile,
   });
 
   @override
@@ -17395,7 +17398,14 @@ class _RoomRankingScreenState extends State<RoomRankingScreen> {
   Widget _avatarTap(Map<String, dynamic> user, {double radius = 29}) {
     final url = _avatar(user);
     return GestureDetector(
-      onTap: () => _openProfile(user),
+      onTap: () {
+        final callback = widget.onOpenMiniProfile;
+        if (callback != null) {
+          callback(user);
+        } else {
+          _openProfile(user);
+        }
+      },
       child: Container(
         padding: const EdgeInsets.all(2.5),
         decoration: BoxDecoration(
