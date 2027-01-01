@@ -5088,6 +5088,7 @@ try {
                     ]),
                   )),
                 ),
+                ),
                 if (_selectedTab == 0) ...[
                   if (visibleRooms.isEmpty)
                     SliverFillRemaining(hasScrollBody: false, child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -11873,7 +11874,6 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
                   if (!followLoaded) const Padding(padding: EdgeInsets.only(top: 7), child: SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 1.5, color: gold))),
                   ]),
                 ),
-              ),
             ]),
           ),
         ),
