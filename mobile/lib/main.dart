@@ -11784,8 +11784,9 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
               borderRadius: BorderRadius.circular(34),
               border: Border.all(color: gold, width: 2.2),
               gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-                colors: [Color(0xFF09082A), Color(0xFF32105F), Color(0xFF071D52), Color(0xFF3A0750), Color(0xFF061A36)],
-                stops: [0, .24, .52, .78, 1]),
+                colors: [Color(0xFF09051F), Color(0xFF32105F), Color(0xFF062A72),
+                  Color(0xFF170A4C), Color(0xFF071B48), Color(0xFF3A0750), Color(0xFF09051F)],
+                stops: [0, .18, .36, .52, .70, .86, 1]),
               boxShadow: const [BoxShadow(color: Color(0xAAFFB52E), blurRadius: 20, spreadRadius: 1),
                 BoxShadow(color: Color(0xAA8C20FF), blurRadius: 30, spreadRadius: 2)],
             ),
@@ -14028,9 +14029,25 @@ Widget _roomButton({
 class _MindoMiniProfileDiamondPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    // Subtle diamond facets across a deep royal multicolor base.
+    // Multicolour jewel blooms create a luminous royal-purple / electric-blue base.
+    final blooms = <({Offset center, Color color, double radius})>[
+      (center: Offset(size.width * .04, size.height * .18), color: const Color(0xFFFF16C8), radius: size.width * .72),
+      (center: Offset(size.width * .96, size.height * .22), color: const Color(0xFF087CFF), radius: size.width * .72),
+      (center: Offset(size.width * .08, size.height * .86), color: const Color(0xFF8C19FF), radius: size.width * .70),
+      (center: Offset(size.width * .92, size.height * .84), color: const Color(0xFF00BFFF), radius: size.width * .70),
+    ];
+    for (final bloom in blooms) {
+      final paint = Paint()
+        ..shader = RadialGradient(
+          colors: [bloom.color.withOpacity(.30), bloom.color.withOpacity(.10), Colors.transparent],
+          stops: const [0, .42, 1],
+        ).createShader(Rect.fromCircle(center: bloom.center, radius: bloom.radius));
+      canvas.drawCircle(bloom.center, bloom.radius, paint);
+    }
+
+    // Fine diamond lattice stays subtle beneath the colourful light effects.
     final diamondPaint = Paint()
-      ..color = const Color(0x35C9B7FF)
+      ..color = const Color(0x28D9D0FF)
       ..style = PaintingStyle.stroke
       ..strokeWidth = .65;
     const step = 38.0;
@@ -14046,73 +14063,91 @@ class _MindoMiniProfileDiamondPainter extends CustomPainter {
       }
     }
 
-    // Flowing neon ribbons: magenta, electric blue, cyan and royal gold.
-    final ribbons = <({Color color, double width, double phase, double amplitude})>[
-      (color: const Color(0xFFFF32D2), width: 3.2, phase: 0.0, amplitude: 30),
-      (color: const Color(0xFF28C9FF), width: 2.8, phase: 1.7, amplitude: 24),
-      (color: const Color(0xFF7B45FF), width: 3.0, phase: 3.0, amplitude: 36),
-      (color: const Color(0xFFFFC247), width: 2.4, phase: 4.2, amplitude: 18),
+    // Thick flowing neon rainbow ribbons across the top and bottom edges.
+    Path makeRibbon(double y, double lift, bool top) {
+      final p = Path();
+      if (top) {
+        p.moveTo(-size.width * .08, y + lift);
+        p.cubicTo(size.width * .20, y - lift * 1.8, size.width * .42, y + lift * 1.4, size.width * .62, y - lift * .4);
+        p.cubicTo(size.width * .78, y - lift * 1.8, size.width * .92, y + lift * 1.3, size.width * 1.08, y - lift * .2);
+      } else {
+        p.moveTo(-size.width * .08, y - lift);
+        p.cubicTo(size.width * .18, y + lift * 1.6, size.width * .40, y - lift * 1.5, size.width * .60, y + lift * .35);
+        p.cubicTo(size.width * .78, y + lift * 1.8, size.width * .92, y - lift * 1.2, size.width * 1.08, y + lift * .2);
+      }
+      return p;
+    }
+    final specs = <({Color color, double width, double lift, bool top})>[
+      (color: const Color(0xFFFF18C8), width: 12, lift: 22, top: true),
+      (color: const Color(0xFF00BFFF), width: 9, lift: 17, top: true),
+      (color: const Color(0xFFFFD34E), width: 5, lift: 13, top: true),
+      (color: const Color(0xFF8C35FF), width: 11, lift: 24, top: false),
+      (color: const Color(0xFF00D9FF), width: 8, lift: 18, top: false),
+      (color: const Color(0xFFFF28B8), width: 5, lift: 13, top: false),
     ];
-    for (final ribbon in ribbons) {
-      final path = Path();
-      final yBase = ribbon.phase < 2 ? 20.0 : size.height - 24.0;
-      path.moveTo(-12, yBase + ribbon.amplitude * .35);
-      path.cubicTo(
-        size.width * .22, yBase - ribbon.amplitude,
-        size.width * .58, yBase + ribbon.amplitude,
-        size.width + 12, yBase - ribbon.amplitude * .25,
-      );
-      final paint = Paint()
-        ..color = ribbon.color.withOpacity(.88)
+    for (final spec in specs) {
+      final path = makeRibbon(spec.top ? size.height * .055 : size.height * .945, spec.lift, spec.top);
+      canvas.drawPath(path, Paint()
+        ..color = spec.color.withOpacity(.70)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = ribbon.width
+        ..strokeWidth = spec.width
         ..strokeCap = StrokeCap.round
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7);
-      canvas.drawPath(path, paint);
-      final core = Paint()
-        ..color = ribbon.color.withOpacity(.72)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 13));
+      canvas.drawPath(path, Paint()
+        ..color = spec.color.withOpacity(.92)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.1
-        ..strokeCap = StrokeCap.round;
-      canvas.drawPath(path, core);
+        ..strokeWidth = 1.8
+        ..strokeCap = StrokeCap.round);
     }
 
-    // Small multicolor sparkle clusters near the corners.
-    final sparkleColors = [
-      const Color(0xFFFF4AD8),
-      const Color(0xFF38D8FF),
-      const Color(0xFFFFD05A),
-      const Color(0xFF9B68FF),
+    // Glowing blue and pink arcs run down both sides of the card.
+    final sides = <({Path path, Color color})>[
+      (path: Path()..moveTo(2, size.height * .08)
+        ..cubicTo(size.width * .20, size.height * .25, -size.width * .08, size.height * .70, 2, size.height * .91),
+       color: const Color(0xFF00BFFF)),
+      (path: Path()..moveTo(size.width - 2, size.height * .08)
+        ..cubicTo(size.width * .78, size.height * .25, size.width * 1.08, size.height * .70, size.width - 2, size.height * .91),
+       color: const Color(0xFFFF22C8)),
     ];
-    for (int i = 0; i < 34; i++) {
-      final x = (i * 47.0) % size.width;
-      final y = i.isEven ? 12.0 + (i % 5) * 7.0 : size.height - 14.0 - (i % 5) * 7.0;
-      final color = sparkleColors[i % sparkleColors.length];
-      final paint = Paint()..color = color.withOpacity(.75);
-      canvas.drawCircle(Offset(x, y), i % 3 == 0 ? 1.7 : 1.1, paint);
+    for (final side in sides) {
+      canvas.drawPath(side.path, Paint()
+        ..color = side.color.withOpacity(.52)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 8
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12));
+      canvas.drawPath(side.path, Paint()
+        ..color = side.color.withOpacity(.82)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5);
     }
 
-    // Fine corner accents.
+    // Jewel sparkles along the rainbow bands.
+    final sparkleColors = [const Color(0xFFFF4AD8), const Color(0xFF38D8FF),
+      const Color(0xFFFFD05A), const Color(0xFF9B68FF)];
+    for (int i = 0; i < 48; i++) {
+      final x = (i * 43.0) % size.width;
+      final y = i.isEven ? 9.0 + (i % 6) * 8.0 : size.height - 12.0 - (i % 6) * 8.0;
+      canvas.drawCircle(Offset(x, y), i % 4 == 0 ? 2.0 : 1.2,
+        Paint()..color = sparkleColors[i % sparkleColors.length].withOpacity(.90));
+    }
+
+    // Gold ornamental corner sweeps.
     final cornerPaint = Paint()
-      ..color = const Color(0x99FFC857)
+      ..color = const Color(0xCCFFD66B)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.8;
-    final top = Path()
-      ..moveTo(0, 58)
-      ..quadraticBezierTo(20, 18, 62, 10)
-      ..lineTo(132, 10);
-    final bottom = Path()
-      ..moveTo(size.width, size.height - 58)
-      ..quadraticBezierTo(size.width - 20, size.height - 18, size.width - 62, size.height - 10)
-      ..lineTo(size.width - 132, size.height - 10);
-    canvas.drawPath(top, cornerPaint);
-    canvas.drawPath(bottom, cornerPaint);
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round;
+    final topLeft = Path()..moveTo(0, 92)..quadraticBezierTo(12, 24, 82, 8)..lineTo(size.width * .34, 8);
+    final bottomRight = Path()..moveTo(size.width, size.height - 92)
+      ..quadraticBezierTo(size.width - 12, size.height - 24, size.width - 82, size.height - 8)
+      ..lineTo(size.width * .66, size.height - 8);
+    canvas.drawPath(topLeft, cornerPaint);
+    canvas.drawPath(bottomRight, cornerPaint);
   }
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
-
 
 class ScrollingRainbowRoomName extends StatefulWidget {
   final String text;
