@@ -11882,25 +11882,6 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
   );
 }
 
-class _MindoMiniProfileDiamondPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = const Color(0x22B99BFF)..style = PaintingStyle.stroke..strokeWidth = .7;
-    const step = 42.0;
-    for (double y = -step; y < size.height + step; y += step) {
-      for (double x = -step; x < size.width + step; x += step) {
-        final path = Path()..moveTo(x, y - step / 2)..lineTo(x + step / 2, y)..lineTo(x, y + step / 2)..lineTo(x - step / 2, y)..close();
-        canvas.drawPath(path, paint);
-      }
-    }
-    final cornerPaint = Paint()..color = const Color(0x66FFC857)..style = PaintingStyle.stroke..strokeWidth = 2;
-    final top = Path()..moveTo(0, 52)..quadraticBezierTo(18, 20, 58, 10)..lineTo(118, 10);
-    final bottom = Path()..moveTo(size.width, size.height - 58)..quadraticBezierTo(size.width - 20, size.height - 18, size.width - 60, size.height - 10)..lineTo(size.width - 125, size.height - 10);
-    canvas.drawPath(top, cornerPaint); canvas.drawPath(bottom, cornerPaint);
-  }
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
 
 Future<void> _openPublicProfile(Map<String, dynamic> member) async {
   final publicId = (member['id'] ?? '').toString();
@@ -13988,6 +13969,27 @@ Widget _roomButton({
   );
 }
 }
+
+class _MindoMiniProfileDiamondPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = const Color(0x22B99BFF)..style = PaintingStyle.stroke..strokeWidth = .7;
+    const step = 42.0;
+    for (double y = -step; y < size.height + step; y += step) {
+      for (double x = -step; x < size.width + step; x += step) {
+        final path = Path()..moveTo(x, y - step / 2)..lineTo(x + step / 2, y)..lineTo(x, y + step / 2)..lineTo(x - step / 2, y)..close();
+        canvas.drawPath(path, paint);
+      }
+    }
+    final cornerPaint = Paint()..color = const Color(0x66FFC857)..style = PaintingStyle.stroke..strokeWidth = 2;
+    final top = Path()..moveTo(0, 52)..quadraticBezierTo(18, 20, 58, 10)..lineTo(118, 10);
+    final bottom = Path()..moveTo(size.width, size.height - 58)..quadraticBezierTo(size.width - 20, size.height - 18, size.width - 60, size.height - 10)..lineTo(size.width - 125, size.height - 10);
+    canvas.drawPath(top, cornerPaint); canvas.drawPath(bottom, cornerPaint);
+  }
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
 
 class ScrollingRainbowRoomName extends StatefulWidget {
   final String text;
