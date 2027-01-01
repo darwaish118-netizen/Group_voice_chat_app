@@ -11734,8 +11734,8 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
           gradient: const LinearGradient(colors: [Color(0xFF4B267D), Color(0xFF160B31)]),
           border: Border.all(color: gold, width: 1.8),
           boxShadow: const [BoxShadow(color: Color(0x99FFC857), blurRadius: 12)]),
-        child: Icon(isTargetOwner ? Icons.workspace_premium_rounded : Icons.military_tech_rounded,
-          color: gold, size: 29),
+        child: const Icon(Icons.person_rounded,
+          color: gold, size: 31),
       );
 
       Widget bottomControl(IconData icon, String tooltip, VoidCallback onTap, Color color, {IconData? overlay}) =>
@@ -11769,8 +11769,8 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
               borderRadius: BorderRadius.circular(34),
               border: Border.all(color: gold, width: 2.2),
               gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-                colors: [Color(0xFF080F32), Color(0xFF160A3E), Color(0xFF33004D), Color(0xFF10072B)],
-                stops: [0, .38, .72, 1]),
+                colors: [Color(0xFF09082A), Color(0xFF32105F), Color(0xFF071D52), Color(0xFF3A0750), Color(0xFF061A36)],
+                stops: [0, .24, .52, .78, 1]),
               boxShadow: const [BoxShadow(color: Color(0xAAFFB52E), blurRadius: 20, spreadRadius: 1),
                 BoxShadow(color: Color(0xAA8C20FF), blurRadius: 30, spreadRadius: 2)],
             ),
@@ -11796,8 +11796,6 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
                   Row(mainAxisSize: MainAxisSize.min, children: [
                     Flexible(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900, shadows: [Shadow(color: Color(0xFFFFC34D), blurRadius: 8)]))),
-                    if (isTargetOwner) const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.workspace_premium, color: gold, size: 23)),
-                    if (isTargetAdmin) const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.admin_panel_settings, color: Color(0xFFCB8BFF), size: 23)),
                   ]),
                   const SizedBox(height: 3),
                   Text('ID: ${member['public_uid'] ?? member['id'] ?? '--'}',
@@ -13973,19 +13971,87 @@ Widget _roomButton({
 class _MindoMiniProfileDiamondPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = const Color(0x22B99BFF)..style = PaintingStyle.stroke..strokeWidth = .7;
-    const step = 42.0;
+    // Subtle diamond facets across a deep royal multicolor base.
+    final diamondPaint = Paint()
+      ..color = const Color(0x35C9B7FF)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = .65;
+    const step = 38.0;
     for (double y = -step; y < size.height + step; y += step) {
       for (double x = -step; x < size.width + step; x += step) {
-        final path = Path()..moveTo(x, y - step / 2)..lineTo(x + step / 2, y)..lineTo(x, y + step / 2)..lineTo(x - step / 2, y)..close();
-        canvas.drawPath(path, paint);
+        final path = Path()
+          ..moveTo(x, y - step / 2)
+          ..lineTo(x + step / 2, y)
+          ..lineTo(x, y + step / 2)
+          ..lineTo(x - step / 2, y)
+          ..close();
+        canvas.drawPath(path, diamondPaint);
       }
     }
-    final cornerPaint = Paint()..color = const Color(0x66FFC857)..style = PaintingStyle.stroke..strokeWidth = 2;
-    final top = Path()..moveTo(0, 52)..quadraticBezierTo(18, 20, 58, 10)..lineTo(118, 10);
-    final bottom = Path()..moveTo(size.width, size.height - 58)..quadraticBezierTo(size.width - 20, size.height - 18, size.width - 60, size.height - 10)..lineTo(size.width - 125, size.height - 10);
-    canvas.drawPath(top, cornerPaint); canvas.drawPath(bottom, cornerPaint);
+
+    // Flowing neon ribbons: magenta, electric blue, cyan and royal gold.
+    final ribbons = <({Color color, double width, double phase, double amplitude})>[
+      (color: const Color(0xFFFF32D2), width: 3.2, phase: 0.0, amplitude: 30),
+      (color: const Color(0xFF28C9FF), width: 2.8, phase: 1.7, amplitude: 24),
+      (color: const Color(0xFF7B45FF), width: 3.0, phase: 3.0, amplitude: 36),
+      (color: const Color(0xFFFFC247), width: 2.4, phase: 4.2, amplitude: 18),
+    ];
+    for (final ribbon in ribbons) {
+      final path = Path();
+      final yBase = ribbon.phase < 2 ? 20.0 : size.height - 24.0;
+      path.moveTo(-12, yBase + ribbon.amplitude * .35);
+      path.cubicTo(
+        size.width * .22, yBase - ribbon.amplitude,
+        size.width * .58, yBase + ribbon.amplitude,
+        size.width + 12, yBase - ribbon.amplitude * .25,
+      );
+      final paint = Paint()
+        ..color = ribbon.color.withOpacity(.88)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = ribbon.width
+        ..strokeCap = StrokeCap.round
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7);
+      canvas.drawPath(path, paint);
+      final core = Paint()
+        ..color = ribbon.color.withOpacity(.72)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.1
+        ..strokeCap = StrokeCap.round;
+      canvas.drawPath(path, core);
+    }
+
+    // Small multicolor sparkle clusters near the corners.
+    final sparkleColors = [
+      const Color(0xFFFF4AD8),
+      const Color(0xFF38D8FF),
+      const Color(0xFFFFD05A),
+      const Color(0xFF9B68FF),
+    ];
+    for (int i = 0; i < 34; i++) {
+      final x = (i * 47.0) % size.width;
+      final y = i.isEven ? 12.0 + (i % 5) * 7.0 : size.height - 14.0 - (i % 5) * 7.0;
+      final color = sparkleColors[i % sparkleColors.length];
+      final paint = Paint()..color = color.withOpacity(.75);
+      canvas.drawCircle(Offset(x, y), i % 3 == 0 ? 1.7 : 1.1, paint);
+    }
+
+    // Fine corner accents.
+    final cornerPaint = Paint()
+      ..color = const Color(0x99FFC857)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.8;
+    final top = Path()
+      ..moveTo(0, 58)
+      ..quadraticBezierTo(20, 18, 62, 10)
+      ..lineTo(132, 10);
+    final bottom = Path()
+      ..moveTo(size.width, size.height - 58)
+      ..quadraticBezierTo(size.width - 20, size.height - 18, size.width - 62, size.height - 10)
+      ..lineTo(size.width - 132, size.height - 10);
+    canvas.drawPath(top, cornerPaint);
+    canvas.drawPath(bottom, cornerPaint);
   }
+
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
