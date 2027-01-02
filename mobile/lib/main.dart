@@ -11610,6 +11610,285 @@ class _VoiceRoomScreenState
     }
   }
 
+  String _flag(String country) {
+    const isoCodes = <String, String>{
+      "Afghanistan": "AF",
+      "Albania": "AL",
+      "Algeria": "DZ",
+      "American Samoa": "AS",
+      "Andorra": "AD",
+      "Angola": "AO",
+      "Anguilla": "AI",
+      "Antarctica": "AQ",
+      "Antigua and Barbuda": "AG",
+      "Argentina": "AR",
+      "Armenia": "AM",
+      "Aruba": "AW",
+      "Australia": "AU",
+      "Austria": "AT",
+      "Azerbaijan": "AZ",
+      "Bahamas": "BS",
+      "Bahrain": "BH",
+      "Bangladesh": "BD",
+      "Barbados": "BB",
+      "Belarus": "BY",
+      "Belgium": "BE",
+      "Belize": "BZ",
+      "Benin": "BJ",
+      "Bermuda": "BM",
+      "Bhutan": "BT",
+      "Bolivia": "BO",
+      "Bolivia, Plurinational State of": "BO",
+      "Bonaire, Sint Eustatius and Saba": "BQ",
+      "Bosnia and Herzegovina": "BA",
+      "Botswana": "BW",
+      "Bouvet Island": "BV",
+      "Brazil": "BR",
+      "British Indian Ocean Territory": "IO",
+      "Brunei": "BN",
+      "Brunei Darussalam": "BN",
+      "Bulgaria": "BG",
+      "Burkina Faso": "BF",
+      "Burundi": "BI",
+      "Cabo Verde": "CV",
+      "Cambodia": "KH",
+      "Cameroon": "CM",
+      "Canada": "CA",
+      "Cayman Islands": "KY",
+      "Central African Republic": "CF",
+      "Chad": "TD",
+      "Chile": "CL",
+      "China": "CN",
+      "Christmas Island": "CX",
+      "Cocos (Keeling) Islands": "CC",
+      "Colombia": "CO",
+      "Comoros": "KM",
+      "Congo": "CG",
+      "Congo, The Democratic Republic of the": "CD",
+      "Cook Islands": "CK",
+      "Costa Rica": "CR",
+      "Croatia": "HR",
+      "Cuba": "CU",
+      "Curaçao": "CW",
+      "Cyprus": "CY",
+      "Czechia": "CZ",
+      "Côte d'Ivoire": "CI",
+      "Denmark": "DK",
+      "Djibouti": "DJ",
+      "Dominica": "DM",
+      "Dominican Republic": "DO",
+      "Ecuador": "EC",
+      "Egypt": "EG",
+      "El Salvador": "SV",
+      "Equatorial Guinea": "GQ",
+      "Eritrea": "ER",
+      "Estonia": "EE",
+      "Eswatini": "SZ",
+      "Ethiopia": "ET",
+      "Falkland Islands (Malvinas)": "FK",
+      "Faroe Islands": "FO",
+      "Fiji": "FJ",
+      "Finland": "FI",
+      "France": "FR",
+      "French Guiana": "GF",
+      "French Polynesia": "PF",
+      "French Southern Territories": "TF",
+      "Gabon": "GA",
+      "Gambia": "GM",
+      "Georgia": "GE",
+      "Germany": "DE",
+      "Ghana": "GH",
+      "Gibraltar": "GI",
+      "Greece": "GR",
+      "Greenland": "GL",
+      "Grenada": "GD",
+      "Guadeloupe": "GP",
+      "Guam": "GU",
+      "Guatemala": "GT",
+      "Guernsey": "GG",
+      "Guinea": "GN",
+      "Guinea-Bissau": "GW",
+      "Guyana": "GY",
+      "Haiti": "HT",
+      "Heard Island and McDonald Islands": "HM",
+      "Holy See (Vatican City State)": "VA",
+      "Honduras": "HN",
+      "Hong Kong": "HK",
+      "Hungary": "HU",
+      "Iceland": "IS",
+      "India": "IN",
+      "Indonesia": "ID",
+      "Iran": "IR",
+      "Iran, Islamic Republic of": "IR",
+      "Iraq": "IQ",
+      "Ireland": "IE",
+      "Isle of Man": "IM",
+      "Israel": "IL",
+      "Italy": "IT",
+      "Jamaica": "JM",
+      "Japan": "JP",
+      "Jersey": "JE",
+      "Jordan": "JO",
+      "Kazakhstan": "KZ",
+      "Kenya": "KE",
+      "Kiribati": "KI",
+      "Korea, Democratic People's Republic of": "KP",
+      "Korea, Republic of": "KR",
+      "Kosovo": "XK",
+      "Kuwait": "KW",
+      "Kyrgyzstan": "KG",
+      "Lao People's Democratic Republic": "LA",
+      "Laos": "LA",
+      "Latvia": "LV",
+      "Lebanon": "LB",
+      "Lesotho": "LS",
+      "Liberia": "LR",
+      "Libya": "LY",
+      "Liechtenstein": "LI",
+      "Lithuania": "LT",
+      "Luxembourg": "LU",
+      "Macao": "MO",
+      "Madagascar": "MG",
+      "Malawi": "MW",
+      "Malaysia": "MY",
+      "Maldives": "MV",
+      "Mali": "ML",
+      "Malta": "MT",
+      "Marshall Islands": "MH",
+      "Martinique": "MQ",
+      "Mauritania": "MR",
+      "Mauritius": "MU",
+      "Mayotte": "YT",
+      "Mexico": "MX",
+      "Micronesia, Federated States of": "FM",
+      "Moldova": "MD",
+      "Moldova, Republic of": "MD",
+      "Monaco": "MC",
+      "Mongolia": "MN",
+      "Montenegro": "ME",
+      "Montserrat": "MS",
+      "Morocco": "MA",
+      "Mozambique": "MZ",
+      "Myanmar": "MM",
+      "Namibia": "NA",
+      "Nauru": "NR",
+      "Nepal": "NP",
+      "Netherlands": "NL",
+      "New Caledonia": "NC",
+      "New Zealand": "NZ",
+      "Nicaragua": "NI",
+      "Niger": "NE",
+      "Nigeria": "NG",
+      "Niue": "NU",
+      "Norfolk Island": "NF",
+      "North Korea": "KP",
+      "North Macedonia": "MK",
+      "Northern Mariana Islands": "MP",
+      "Norway": "NO",
+      "Oman": "OM",
+      "Pakistan": "PK",
+      "Palau": "PW",
+      "Palestine": "PS",
+      "Palestine, State of": "PS",
+      "Panama": "PA",
+      "Papua New Guinea": "PG",
+      "Paraguay": "PY",
+      "Peru": "PE",
+      "Philippines": "PH",
+      "Pitcairn": "PN",
+      "Poland": "PL",
+      "Portugal": "PT",
+      "Puerto Rico": "PR",
+      "Qatar": "QA",
+      "Romania": "RO",
+      "Russia": "RU",
+      "Russian Federation": "RU",
+      "Rwanda": "RW",
+      "Réunion": "RE",
+      "Saint Barthélemy": "BL",
+      "Saint Helena, Ascension and Tristan da Cunha": "SH",
+      "Saint Kitts and Nevis": "KN",
+      "Saint Lucia": "LC",
+      "Saint Martin (French part)": "MF",
+      "Saint Pierre and Miquelon": "PM",
+      "Saint Vincent and the Grenadines": "VC",
+      "Samoa": "WS",
+      "San Marino": "SM",
+      "Sao Tome and Principe": "ST",
+      "Saudi Arabia": "SA",
+      "Senegal": "SN",
+      "Serbia": "RS",
+      "Seychelles": "SC",
+      "Sierra Leone": "SL",
+      "Singapore": "SG",
+      "Sint Maarten (Dutch part)": "SX",
+      "Slovakia": "SK",
+      "Slovenia": "SI",
+      "Solomon Islands": "SB",
+      "Somalia": "SO",
+      "South Africa": "ZA",
+      "South Georgia and the South Sandwich Islands": "GS",
+      "South Korea": "KR",
+      "South Sudan": "SS",
+      "Spain": "ES",
+      "Sri Lanka": "LK",
+      "Sudan": "SD",
+      "Suriname": "SR",
+      "Svalbard and Jan Mayen": "SJ",
+      "Sweden": "SE",
+      "Switzerland": "CH",
+      "Syria": "SY",
+      "Syrian Arab Republic": "SY",
+      "Taiwan": "TW",
+      "Taiwan, Province of China": "TW",
+      "Tajikistan": "TJ",
+      "Tanzania": "TZ",
+      "Tanzania, United Republic of": "TZ",
+      "Thailand": "TH",
+      "Timor-Leste": "TL",
+      "Togo": "TG",
+      "Tokelau": "TK",
+      "Tonga": "TO",
+      "Trinidad and Tobago": "TT",
+      "Tunisia": "TN",
+      "Turkey": "TR",
+      "Turkmenistan": "TM",
+      "Turks and Caicos Islands": "TC",
+      "Tuvalu": "TV",
+      "Türkiye": "TR",
+      "UAE": "AE",
+      "UK": "GB",
+      "USA": "US",
+      "Uganda": "UG",
+      "Ukraine": "UA",
+      "United Arab Emirates": "AE",
+      "United Kingdom": "GB",
+      "United States": "US",
+      "United States Minor Outlying Islands": "UM",
+      "United States of America": "US",
+      "Uruguay": "UY",
+      "Uzbekistan": "UZ",
+      "Vanuatu": "VU",
+      "Venezuela, Bolivarian Republic of": "VE",
+      "Viet Nam": "VN",
+      "Vietnam": "VN",
+      "Virgin Islands, British": "VG",
+      "Virgin Islands, U.S.": "VI",
+      "Wallis and Futuna": "WF",
+      "Western Sahara": "EH",
+      "Yemen": "YE",
+      "Zambia": "ZM",
+      "Zimbabwe": "ZW",
+      "Åland Islands": "AX"
+    };
+    final raw = country.trim();
+    final code = (raw.length == 2 && RegExp(r'^[A-Za-z]{2}$').hasMatch(raw))
+        ? raw.toUpperCase()
+        : isoCodes[raw];
+    if (code == null || code.length != 2) return '🌍';
+    return String.fromCharCodes(code.codeUnits.map((unit) => 0x1F1E6 + unit - 65));
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -11733,27 +12012,23 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
 
       Widget neonAction(IconData icon, String tooltip, VoidCallback onTap, Color color, {bool showPlus = false}) =>
         Container(
-          width: 50, height: 50,
+          width: 62, height: 62,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            gradient: RadialGradient(center: const Alignment(-.38, -.48), radius: 1.08,
-              colors: [Color.lerp(color, Colors.white, .62)!, Color.lerp(color, Colors.white, .12)!, color.withOpacity(.96), const Color(0xFF06142D)]),
-            border: Border.all(color: Color.lerp(color, Colors.white, .72)!, width: 2.4),
-            boxShadow: [BoxShadow(color: color.withOpacity(.88), blurRadius: 15, spreadRadius: 1.5),
-              BoxShadow(color: color.withOpacity(.35), blurRadius: 25, spreadRadius: 3),
-              const BoxShadow(color: Color(0x66000000), blurRadius: 5, offset: Offset(0, 3))],
+            gradient: RadialGradient(center: const Alignment(-.35, -.45), radius: 1.05,
+              colors: [Color.lerp(color, Colors.white, .38)!, color.withOpacity(.92), const Color(0xFF07162F)]),
+            border: Border.all(color: Color.lerp(color, Colors.white, .35)!, width: 2.2),
+            boxShadow: [BoxShadow(color: color.withOpacity(.72), blurRadius: 18, spreadRadius: 2),
+              BoxShadow(color: color.withOpacity(.28), blurRadius: 30, spreadRadius: 5)],
           ),
           child: Stack(alignment: Alignment.center, children: [
-            Positioned(left: 5, right: 5, top: 4, child: Container(height: 13,
-              decoration: BoxDecoration(borderRadius: BorderRadius.circular(30),
-                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
-                  colors: [Colors.white.withOpacity(.48), Colors.white.withOpacity(.02)])))),
-            Positioned.fill(child: Padding(padding: const EdgeInsets.all(3), child: DecoratedBox(
-              decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white.withOpacity(.24), width: 1))))),
-            IconButton(tooltip: tooltip, onPressed: onTap, padding: EdgeInsets.zero,
-              icon: Icon(icon, color: Colors.white, size: 23)),
-            if (showPlus) const Positioned(right: 4, top: 2,
-              child: Icon(Icons.add_rounded, color: Colors.white, size: 20)),
+            Positioned(top: 7, left: 12, right: 12, child: Container(height: 8,
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(20),
+                gradient: LinearGradient(colors: [Colors.white.withOpacity(.42), Colors.white.withOpacity(0)])))),
+            IconButton(tooltip: tooltip, onPressed: onTap,
+              icon: Icon(icon, color: Colors.white, size: 29)),
+            if (showPlus) const Positioned(right: 7, top: 5,
+              child: Icon(Icons.add_rounded, color: Colors.white, size: 17)),
           ]),
         );
 
@@ -11769,26 +12044,18 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
 
       Widget bottomControl(IconData icon, String tooltip, VoidCallback onTap, Color color, {IconData? overlay}) =>
         Container(
-          width: 52, height: 52,
+          width: 68, height: 68,
           decoration: BoxDecoration(shape: BoxShape.circle,
-            gradient: RadialGradient(center: const Alignment(-.38, -.48), radius: 1.08,
-              colors: [Color.lerp(color, Colors.white, .60)!, Color.lerp(color, Colors.white, .12)!, color.withOpacity(.96), const Color(0xFF06172C)]),
-            border: Border.all(color: Color.lerp(color, Colors.white, .72)!, width: 2.4),
-            boxShadow: [BoxShadow(color: color.withOpacity(.86), blurRadius: 15, spreadRadius: 1.5),
-              BoxShadow(color: color.withOpacity(.32), blurRadius: 24, spreadRadius: 3),
-              const BoxShadow(color: Color(0x66000000), blurRadius: 5, offset: Offset(0, 3))]),
+            gradient: RadialGradient(center: const Alignment(-.3, -.4), radius: 1.1,
+              colors: [Color.lerp(color, Colors.white, .32)!, color.withOpacity(.88), const Color(0xFF06172C)]),
+            border: Border.all(color: Color.lerp(color, Colors.white, .35)!, width: 2.2),
+            boxShadow: [BoxShadow(color: color.withOpacity(.72), blurRadius: 17, spreadRadius: 2)]),
           child: Stack(alignment: Alignment.center, children: [
-            Positioned(left: 5, right: 5, top: 4, child: Container(height: 13,
-              decoration: BoxDecoration(borderRadius: BorderRadius.circular(30),
-                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
-                  colors: [Colors.white.withOpacity(.48), Colors.white.withOpacity(.02)])))),
-            Positioned.fill(child: Padding(padding: const EdgeInsets.all(3), child: DecoratedBox(
-              decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white.withOpacity(.24), width: 1))))),
-            IconButton(tooltip: tooltip, onPressed: onTap, padding: EdgeInsets.zero,
+            IconButton(tooltip: tooltip, onPressed: onTap,
               icon: Stack(alignment: Alignment.center, children: [
-                Icon(icon, color: Colors.white, size: 24),
+                Icon(icon, color: Colors.white, size: 29),
                 if (overlay != null) Positioned(right: -5, top: -5,
-                  child: Icon(overlay, color: Colors.white, size: 18)),
+                  child: Icon(overlay, color: Colors.white, size: 17)),
               ])),
           ]),
         );
@@ -11835,45 +12102,14 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
                   ),
                   const SizedBox(height: 5),
                   Row(mainAxisSize: MainAxisSize.min, children: [
-                    Flexible(child: ShaderMask(
-                      blendMode: BlendMode.srcIn,
-                      shaderCallback: (bounds) => const LinearGradient(
-                        colors: [Color(0xFFFFD83D), Color(0xFFFF4A9D), Color(0xFF42DFFF), Color(0xFF8B6CFF)],
-                      ).createShader(bounds),
-                      child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900,
-                          shadows: [Shadow(color: Color(0xFFFFC34D), blurRadius: 8)])),
-                    )),
-                    const SizedBox(width: 6),
-                    Container(
-                      width: 26,
-                      height: 26,
-                      decoration: BoxDecoration(
-                        color: (member['gender'] ?? '').toString().trim().toLowerCase() == 'male'
-                            ? Colors.blue
-                            : Colors.pink,
-                        borderRadius: BorderRadius.circular(5),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        (member['gender'] ?? '').toString().trim().toLowerCase() == 'male'
-                            ? '🚹'
-                            : '🚺',
-                        style: const TextStyle(fontSize: 19),
-                      ),
-                    ),
+                    Flexible(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900, shadows: [Shadow(color: Color(0xFFFFC34D), blurRadius: 8)]))),
                   ]),
                   const SizedBox(height: 3),
                   Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    ShaderMask(
-                      blendMode: BlendMode.srcIn,
-                      shaderCallback: (bounds) => const LinearGradient(
-                        colors: [Color(0xFFFFD83D), Color(0xFFFF4A9D), Color(0xFF42DFFF), Color(0xFF8B6CFF)],
-                      ).createShader(bounds),
-                      child: Text('UID: ${member['public_uid'] ?? member['id'] ?? '--'}',
-                        style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900,
-                          shadows: [Shadow(color: Color(0xFF1D8CFF), blurRadius: 7)])),
-                    ),
+                    Text('ID: ${member['public_uid'] ?? member['id'] ?? '--'}',
+                      style: const TextStyle(color: Color(0xFF56DFFF), fontSize: 13, fontWeight: FontWeight.w900,
+                        shadows: [Shadow(color: Color(0xFF1D8CFF), blurRadius: 7)])),
                     IconButton(
                       tooltip: 'Copy UID',
                       visualDensity: VisualDensity.compact,
@@ -11885,16 +12121,20 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
                       },
                       icon: const Icon(Icons.copy_rounded, color: Color(0xFFFFD45E), size: 16),
                     ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      (['female', 'woman', 'f'].contains((member['gender'] ?? '').toString().trim().toLowerCase()))
+                          ? Icons.female_rounded
+                          : Icons.male_rounded,
+                      color: (['female', 'woman', 'f'].contains((member['gender'] ?? '').toString().trim().toLowerCase()))
+                          ? const Color(0xFFFF72C8) : const Color(0xFF52C7FF),
+                      size: 17,
+                    ),
                   ]),
                   const SizedBox(height: 5),
                   Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                     Text(
-                      (() {
-                        final suppliedFlag = (member['country_flag'] ?? member['flag'] ?? member['country_emoji'] ?? '').toString().trim();
-                        if (suppliedFlag.isNotEmpty && suppliedFlag != '🌐' && suppliedFlag != '🌍') return suppliedFlag;
-                        final country = (member['country_name'] ?? member['country'] ?? member['country_code'] ?? member['countryCode'] ?? '').toString().trim();
-                        return country.isEmpty ? '🏳️' : _flag(country);
-                      })(),
+                      (member['country_flag'] ?? member['flag'] ?? member['country_emoji'] ?? '🌐').toString(),
                       style: const TextStyle(fontSize: 17),
                     ),
                     const SizedBox(width: 9),
@@ -14098,53 +14338,114 @@ Widget _roomButton({
 class _MindoMiniProfileDiamondPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    // Deep royal-blue starfield with soft cyan and violet light blooms.
-    final base = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Color(0xFF03143D), Color(0xFF063A79), Color(0xFF071B4A), Color(0xFF063D69)],
-      ).createShader(Offset.zero & size);
-    canvas.drawRect(Offset.zero & size, base);
-
+    // Multicolour jewel blooms create a luminous royal-purple / electric-blue base.
     final blooms = <({Offset center, Color color, double radius})>[
-      (center: Offset(size.width * .12, size.height * .18), color: const Color(0xFF008CFF), radius: size.width * .62),
-      (center: Offset(size.width * .88, size.height * .30), color: const Color(0xFF00C8FF), radius: size.width * .58),
-      (center: Offset(size.width * .18, size.height * .82), color: const Color(0xFF00D8D0), radius: size.width * .60),
-      (center: Offset(size.width * .86, size.height * .78), color: const Color(0xFF174BFF), radius: size.width * .62),
+      (center: Offset(size.width * .04, size.height * .18), color: const Color(0xFFFF16C8), radius: size.width * .72),
+      (center: Offset(size.width * .96, size.height * .22), color: const Color(0xFF087CFF), radius: size.width * .72),
+      (center: Offset(size.width * .08, size.height * .86), color: const Color(0xFF8C19FF), radius: size.width * .70),
+      (center: Offset(size.width * .92, size.height * .84), color: const Color(0xFF00BFFF), radius: size.width * .70),
     ];
     for (final bloom in blooms) {
       final paint = Paint()
         ..shader = RadialGradient(
-          colors: [bloom.color.withOpacity(.32), bloom.color.withOpacity(.10), Colors.transparent],
-          stops: const [0, .45, 1],
+          colors: [bloom.color.withOpacity(.30), bloom.color.withOpacity(.10), Colors.transparent],
+          stops: const [0, .42, 1],
         ).createShader(Rect.fromCircle(center: bloom.center, radius: bloom.radius));
       canvas.drawCircle(bloom.center, bloom.radius, paint);
     }
 
-    // No vertical divider/shaft lines: keep the background as a clean star field.
-
-    // Fine scattered stars with cross-shaped glints and soft halos.
-    final starColors = [const Color(0xFFFFD45E), const Color(0xFF8BEAFF), const Color(0xFFFFFFFF)];
-    for (int i = 0; i < 58; i++) {
-      final x = ((i * 97.0) + 23) % size.width;
-      final y = ((i * 137.0) + 31) % size.height;
-      final r = i % 9 == 0 ? 4.0 : (i % 3 == 0 ? 2.2 : 1.25);
-      final color = starColors[i % starColors.length];
-      final center = Offset(x, y);
-      canvas.drawCircle(center, r * 3.2, Paint()..color = color.withOpacity(.10)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5));
-      canvas.drawCircle(center, r, Paint()..color = color.withOpacity(.95));
-      if (i % 4 == 0) {
-        final glint = Paint()..color = color.withOpacity(.75)..strokeWidth = 1.1..strokeCap = StrokeCap.round;
-        canvas.drawLine(Offset(x - r * 3.2, y), Offset(x + r * 3.2, y), glint);
-        canvas.drawLine(Offset(x, y - r * 3.2), Offset(x, y + r * 3.2), glint);
+    // Fine diamond lattice stays subtle beneath the colourful light effects.
+    final diamondPaint = Paint()
+      ..color = const Color(0x28D9D0FF)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = .65;
+    const step = 38.0;
+    for (double y = -step; y < size.height + step; y += step) {
+      for (double x = -step; x < size.width + step; x += step) {
+        final path = Path()
+          ..moveTo(x, y - step / 2)
+          ..lineTo(x + step / 2, y)
+          ..lineTo(x, y + step / 2)
+          ..lineTo(x - step / 2, y)
+          ..close();
+        canvas.drawPath(path, diamondPaint);
       }
     }
 
-    // Subtle gold corner accents.
-    final cornerPaint = Paint()..color = const Color(0xCCFFD66B)
-      ..style = PaintingStyle.stroke..strokeWidth = 2.0..strokeCap = StrokeCap.round;
+    // Thick flowing neon rainbow ribbons across the top and bottom edges.
+    Path makeRibbon(double y, double lift, bool top) {
+      final p = Path();
+      if (top) {
+        p.moveTo(-size.width * .08, y + lift);
+        p.cubicTo(size.width * .20, y - lift * 1.8, size.width * .42, y + lift * 1.4, size.width * .62, y - lift * .4);
+        p.cubicTo(size.width * .78, y - lift * 1.8, size.width * .92, y + lift * 1.3, size.width * 1.08, y - lift * .2);
+      } else {
+        p.moveTo(-size.width * .08, y - lift);
+        p.cubicTo(size.width * .18, y + lift * 1.6, size.width * .40, y - lift * 1.5, size.width * .60, y + lift * .35);
+        p.cubicTo(size.width * .78, y + lift * 1.8, size.width * .92, y - lift * 1.2, size.width * 1.08, y + lift * .2);
+      }
+      return p;
+    }
+    final specs = <({Color color, double width, double lift, bool top})>[
+      (color: const Color(0xFFFF18C8), width: 12, lift: 22, top: true),
+      (color: const Color(0xFF00BFFF), width: 9, lift: 17, top: true),
+      (color: const Color(0xFFFFD34E), width: 5, lift: 13, top: true),
+      (color: const Color(0xFF8C35FF), width: 11, lift: 24, top: false),
+      (color: const Color(0xFF00D9FF), width: 8, lift: 18, top: false),
+      (color: const Color(0xFFFF28B8), width: 5, lift: 13, top: false),
+    ];
+    for (final spec in specs) {
+      final path = makeRibbon(spec.top ? size.height * .055 : size.height * .945, spec.lift, spec.top);
+      canvas.drawPath(path, Paint()
+        ..color = spec.color.withOpacity(.70)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = spec.width
+        ..strokeCap = StrokeCap.round
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 13));
+      canvas.drawPath(path, Paint()
+        ..color = spec.color.withOpacity(.92)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8
+        ..strokeCap = StrokeCap.round);
+    }
+
+    // Glowing blue and pink arcs run down both sides of the card.
+    final sides = <({Path path, Color color})>[
+      (path: Path()..moveTo(2, size.height * .08)
+        ..cubicTo(size.width * .20, size.height * .25, -size.width * .08, size.height * .70, 2, size.height * .91),
+       color: const Color(0xFF00BFFF)),
+      (path: Path()..moveTo(size.width - 2, size.height * .08)
+        ..cubicTo(size.width * .78, size.height * .25, size.width * 1.08, size.height * .70, size.width - 2, size.height * .91),
+       color: const Color(0xFFFF22C8)),
+    ];
+    for (final side in sides) {
+      canvas.drawPath(side.path, Paint()
+        ..color = side.color.withOpacity(.52)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 8
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12));
+      canvas.drawPath(side.path, Paint()
+        ..color = side.color.withOpacity(.82)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5);
+    }
+
+    // Jewel sparkles along the rainbow bands.
+    final sparkleColors = [const Color(0xFFFF4AD8), const Color(0xFF38D8FF),
+      const Color(0xFFFFD05A), const Color(0xFF9B68FF)];
+    for (int i = 0; i < 48; i++) {
+      final x = (i * 43.0) % size.width;
+      final y = i.isEven ? 9.0 + (i % 6) * 8.0 : size.height - 12.0 - (i % 6) * 8.0;
+      canvas.drawCircle(Offset(x, y), i % 4 == 0 ? 2.0 : 1.2,
+        Paint()..color = sparkleColors[i % sparkleColors.length].withOpacity(.90));
+    }
+
+    // Gold ornamental corner sweeps.
+    final cornerPaint = Paint()
+      ..color = const Color(0xCCFFD66B)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round;
     final topLeft = Path()..moveTo(0, 92)..quadraticBezierTo(12, 24, 82, 8)..lineTo(size.width * .34, 8);
     final bottomRight = Path()..moveTo(size.width, size.height - 92)
       ..quadraticBezierTo(size.width - 12, size.height - 24, size.width - 82, size.height - 8)
