@@ -11733,7 +11733,7 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
 
       Widget neonAction(IconData icon, String tooltip, VoidCallback onTap, Color color, {bool showPlus = false}) =>
         Container(
-          width: 62, height: 62,
+          width: 54, height: 54,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             gradient: RadialGradient(center: const Alignment(-.35, -.45), radius: 1.05,
@@ -11747,7 +11747,7 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
               decoration: BoxDecoration(borderRadius: BorderRadius.circular(20),
                 gradient: LinearGradient(colors: [Colors.white.withOpacity(.42), Colors.white.withOpacity(0)])))),
             IconButton(tooltip: tooltip, onPressed: onTap,
-              icon: Icon(icon, color: Colors.white, size: 29)),
+              icon: Icon(icon, color: Colors.white, size: 25)),
             if (showPlus) const Positioned(right: 7, top: 5,
               child: Icon(Icons.add_rounded, color: Colors.white, size: 17)),
           ]),
@@ -11765,7 +11765,7 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
 
       Widget bottomControl(IconData icon, String tooltip, VoidCallback onTap, Color color, {IconData? overlay}) =>
         Container(
-          width: 68, height: 68,
+          width: 60, height: 60,
           decoration: BoxDecoration(shape: BoxShape.circle,
             gradient: RadialGradient(center: const Alignment(-.3, -.4), radius: 1.1,
               colors: [Color.lerp(color, Colors.white, .32)!, color.withOpacity(.88), const Color(0xFF06172C)]),
@@ -11774,7 +11774,7 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
           child: Stack(alignment: Alignment.center, children: [
             IconButton(tooltip: tooltip, onPressed: onTap,
               icon: Stack(alignment: Alignment.center, children: [
-                Icon(icon, color: Colors.white, size: 29),
+                Icon(icon, color: Colors.white, size: 26),
                 if (overlay != null) Positioned(right: -5, top: -5,
                   child: Icon(overlay, color: Colors.white, size: 17)),
               ])),
@@ -11823,14 +11823,27 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
                   ),
                   const SizedBox(height: 5),
                   Row(mainAxisSize: MainAxisSize.min, children: [
-                    Flexible(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900, shadows: [Shadow(color: Color(0xFFFFC34D), blurRadius: 8)]))),
+                    Flexible(child: ShaderMask(
+                      blendMode: BlendMode.srcIn,
+                      shaderCallback: (bounds) => const LinearGradient(
+                        colors: [Color(0xFFFFD83D), Color(0xFFFF4A9D), Color(0xFF42DFFF), Color(0xFF8B6CFF)],
+                      ).createShader(bounds),
+                      child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900,
+                          shadows: [Shadow(color: Color(0xFFFFC34D), blurRadius: 8)])),
+                    )), 
                   ]),
                   const SizedBox(height: 3),
                   Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    Text('ID: ${member['public_uid'] ?? member['id'] ?? '--'}',
-                      style: const TextStyle(color: Color(0xFF56DFFF), fontSize: 13, fontWeight: FontWeight.w900,
-                        shadows: [Shadow(color: Color(0xFF1D8CFF), blurRadius: 7)])),
+                    ShaderMask(
+                      blendMode: BlendMode.srcIn,
+                      shaderCallback: (bounds) => const LinearGradient(
+                        colors: [Color(0xFFFFD83D), Color(0xFFFF4A9D), Color(0xFF42DFFF), Color(0xFF8B6CFF)],
+                      ).createShader(bounds),
+                      child: Text('ID: ${member['public_uid'] ?? member['id'] ?? '--'}',
+                        style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900,
+                          shadows: [Shadow(color: Color(0xFF1D8CFF), blurRadius: 7)])),
+                    ),
                     IconButton(
                       tooltip: 'Copy UID',
                       visualDensity: VisualDensity.compact,
@@ -11843,13 +11856,20 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
                       icon: const Icon(Icons.copy_rounded, color: Color(0xFFFFD45E), size: 16),
                     ),
                     const SizedBox(width: 4),
-                    Icon(
-                      (['female', 'woman', 'f'].contains((member['gender'] ?? '').toString().trim().toLowerCase()))
-                          ? Icons.female_rounded
-                          : Icons.male_rounded,
-                      color: (['female', 'woman', 'f'].contains((member['gender'] ?? '').toString().trim().toLowerCase()))
-                          ? const Color(0xFFFF72C8) : const Color(0xFF52C7FF),
-                      size: 17,
+                    Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        color: (['female', 'woman', 'f'].contains((member['gender'] ?? '').toString().trim().toLowerCase()))
+                            ? Colors.pink : Colors.blue,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: Icon(
+                        (['female', 'woman', 'f'].contains((member['gender'] ?? '').toString().trim().toLowerCase()))
+                            ? Icons.female : Icons.male,
+                        color: Colors.white,
+                        size: 19,
+                      ),
                     ),
                   ]),
                   const SizedBox(height: 5),
@@ -14059,114 +14079,61 @@ Widget _roomButton({
 class _MindoMiniProfileDiamondPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    // Multicolour jewel blooms create a luminous royal-purple / electric-blue base.
+    // Deep royal-blue starfield with soft cyan and violet light blooms.
+    final base = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xFF03143D), Color(0xFF063A79), Color(0xFF071B4A), Color(0xFF063D69)],
+      ).createShader(Offset.zero & size);
+    canvas.drawRect(Offset.zero & size, base);
+
     final blooms = <({Offset center, Color color, double radius})>[
-      (center: Offset(size.width * .04, size.height * .18), color: const Color(0xFFFF16C8), radius: size.width * .72),
-      (center: Offset(size.width * .96, size.height * .22), color: const Color(0xFF087CFF), radius: size.width * .72),
-      (center: Offset(size.width * .08, size.height * .86), color: const Color(0xFF8C19FF), radius: size.width * .70),
-      (center: Offset(size.width * .92, size.height * .84), color: const Color(0xFF00BFFF), radius: size.width * .70),
+      (center: Offset(size.width * .12, size.height * .18), color: const Color(0xFF008CFF), radius: size.width * .62),
+      (center: Offset(size.width * .88, size.height * .30), color: const Color(0xFF00C8FF), radius: size.width * .58),
+      (center: Offset(size.width * .18, size.height * .82), color: const Color(0xFF00D8D0), radius: size.width * .60),
+      (center: Offset(size.width * .86, size.height * .78), color: const Color(0xFF174BFF), radius: size.width * .62),
     ];
     for (final bloom in blooms) {
       final paint = Paint()
         ..shader = RadialGradient(
-          colors: [bloom.color.withOpacity(.30), bloom.color.withOpacity(.10), Colors.transparent],
-          stops: const [0, .42, 1],
+          colors: [bloom.color.withOpacity(.32), bloom.color.withOpacity(.10), Colors.transparent],
+          stops: const [0, .45, 1],
         ).createShader(Rect.fromCircle(center: bloom.center, radius: bloom.radius));
       canvas.drawCircle(bloom.center, bloom.radius, paint);
     }
 
-    // Fine diamond lattice stays subtle beneath the colourful light effects.
-    final diamondPaint = Paint()
-      ..color = const Color(0x28D9D0FF)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = .65;
-    const step = 38.0;
-    for (double y = -step; y < size.height + step; y += step) {
-      for (double x = -step; x < size.width + step; x += step) {
-        final path = Path()
-          ..moveTo(x, y - step / 2)
-          ..lineTo(x + step / 2, y)
-          ..lineTo(x, y + step / 2)
-          ..lineTo(x - step / 2, y)
-          ..close();
-        canvas.drawPath(path, diamondPaint);
+    // Vertical luminous shafts.
+    for (int i = 0; i < 7; i++) {
+      final x = size.width * (i + .5) / 7;
+      final beam = Paint()
+        ..shader = LinearGradient(
+          colors: [Colors.transparent, const Color(0x5538CFFF), Colors.transparent],
+        ).createShader(Rect.fromLTWH(x - 5, 0, 10, size.height));
+      canvas.drawRect(Rect.fromLTWH(x - 5, 0, 10, size.height), beam);
+    }
+
+    // Fine scattered stars with cross-shaped glints and soft halos.
+    final starColors = [const Color(0xFFFFD45E), const Color(0xFF8BEAFF), const Color(0xFFFFFFFF)];
+    for (int i = 0; i < 58; i++) {
+      final x = ((i * 97.0) + 23) % size.width;
+      final y = ((i * 137.0) + 31) % size.height;
+      final r = i % 9 == 0 ? 4.0 : (i % 3 == 0 ? 2.2 : 1.25);
+      final color = starColors[i % starColors.length];
+      final center = Offset(x, y);
+      canvas.drawCircle(center, r * 3.2, Paint()..color = color.withOpacity(.10)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5));
+      canvas.drawCircle(center, r, Paint()..color = color.withOpacity(.95));
+      if (i % 4 == 0) {
+        final glint = Paint()..color = color.withOpacity(.75)..strokeWidth = 1.1..strokeCap = StrokeCap.round;
+        canvas.drawLine(Offset(x - r * 3.2, y), Offset(x + r * 3.2, y), glint);
+        canvas.drawLine(Offset(x, y - r * 3.2), Offset(x, y + r * 3.2), glint);
       }
     }
 
-    // Thick flowing neon rainbow ribbons across the top and bottom edges.
-    Path makeRibbon(double y, double lift, bool top) {
-      final p = Path();
-      if (top) {
-        p.moveTo(-size.width * .08, y + lift);
-        p.cubicTo(size.width * .20, y - lift * 1.8, size.width * .42, y + lift * 1.4, size.width * .62, y - lift * .4);
-        p.cubicTo(size.width * .78, y - lift * 1.8, size.width * .92, y + lift * 1.3, size.width * 1.08, y - lift * .2);
-      } else {
-        p.moveTo(-size.width * .08, y - lift);
-        p.cubicTo(size.width * .18, y + lift * 1.6, size.width * .40, y - lift * 1.5, size.width * .60, y + lift * .35);
-        p.cubicTo(size.width * .78, y + lift * 1.8, size.width * .92, y - lift * 1.2, size.width * 1.08, y + lift * .2);
-      }
-      return p;
-    }
-    final specs = <({Color color, double width, double lift, bool top})>[
-      (color: const Color(0xFFFF18C8), width: 12, lift: 22, top: true),
-      (color: const Color(0xFF00BFFF), width: 9, lift: 17, top: true),
-      (color: const Color(0xFFFFD34E), width: 5, lift: 13, top: true),
-      (color: const Color(0xFF8C35FF), width: 11, lift: 24, top: false),
-      (color: const Color(0xFF00D9FF), width: 8, lift: 18, top: false),
-      (color: const Color(0xFFFF28B8), width: 5, lift: 13, top: false),
-    ];
-    for (final spec in specs) {
-      final path = makeRibbon(spec.top ? size.height * .055 : size.height * .945, spec.lift, spec.top);
-      canvas.drawPath(path, Paint()
-        ..color = spec.color.withOpacity(.70)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = spec.width
-        ..strokeCap = StrokeCap.round
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 13));
-      canvas.drawPath(path, Paint()
-        ..color = spec.color.withOpacity(.92)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.8
-        ..strokeCap = StrokeCap.round);
-    }
-
-    // Glowing blue and pink arcs run down both sides of the card.
-    final sides = <({Path path, Color color})>[
-      (path: Path()..moveTo(2, size.height * .08)
-        ..cubicTo(size.width * .20, size.height * .25, -size.width * .08, size.height * .70, 2, size.height * .91),
-       color: const Color(0xFF00BFFF)),
-      (path: Path()..moveTo(size.width - 2, size.height * .08)
-        ..cubicTo(size.width * .78, size.height * .25, size.width * 1.08, size.height * .70, size.width - 2, size.height * .91),
-       color: const Color(0xFFFF22C8)),
-    ];
-    for (final side in sides) {
-      canvas.drawPath(side.path, Paint()
-        ..color = side.color.withOpacity(.52)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 8
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12));
-      canvas.drawPath(side.path, Paint()
-        ..color = side.color.withOpacity(.82)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5);
-    }
-
-    // Jewel sparkles along the rainbow bands.
-    final sparkleColors = [const Color(0xFFFF4AD8), const Color(0xFF38D8FF),
-      const Color(0xFFFFD05A), const Color(0xFF9B68FF)];
-    for (int i = 0; i < 48; i++) {
-      final x = (i * 43.0) % size.width;
-      final y = i.isEven ? 9.0 + (i % 6) * 8.0 : size.height - 12.0 - (i % 6) * 8.0;
-      canvas.drawCircle(Offset(x, y), i % 4 == 0 ? 2.0 : 1.2,
-        Paint()..color = sparkleColors[i % sparkleColors.length].withOpacity(.90));
-    }
-
-    // Gold ornamental corner sweeps.
-    final cornerPaint = Paint()
-      ..color = const Color(0xCCFFD66B)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0
-      ..strokeCap = StrokeCap.round;
+    // Subtle gold corner accents.
+    final cornerPaint = Paint()..color = const Color(0xCCFFD66B)
+      ..style = PaintingStyle.stroke..strokeWidth = 2.0..strokeCap = StrokeCap.round;
     final topLeft = Path()..moveTo(0, 92)..quadraticBezierTo(12, 24, 82, 8)..lineTo(size.width * .34, 8);
     final bottomRight = Path()..moveTo(size.width, size.height - 92)
       ..quadraticBezierTo(size.width - 12, size.height - 24, size.width - 82, size.height - 8)
