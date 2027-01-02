@@ -11733,23 +11733,27 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
 
       Widget neonAction(IconData icon, String tooltip, VoidCallback onTap, Color color, {bool showPlus = false}) =>
         Container(
-          width: 54, height: 54,
+          width: 50, height: 50,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            gradient: RadialGradient(center: const Alignment(-.35, -.45), radius: 1.05,
-              colors: [Color.lerp(color, Colors.white, .38)!, color.withOpacity(.92), const Color(0xFF07162F)]),
-            border: Border.all(color: Color.lerp(color, Colors.white, .35)!, width: 2.2),
-            boxShadow: [BoxShadow(color: color.withOpacity(.72), blurRadius: 18, spreadRadius: 2),
-              BoxShadow(color: color.withOpacity(.28), blurRadius: 30, spreadRadius: 5)],
+            gradient: RadialGradient(center: const Alignment(-.38, -.48), radius: 1.08,
+              colors: [Color.lerp(color, Colors.white, .62)!, Color.lerp(color, Colors.white, .12)!, color.withOpacity(.96), const Color(0xFF06142D)]),
+            border: Border.all(color: Color.lerp(color, Colors.white, .72)!, width: 2.4),
+            boxShadow: [BoxShadow(color: color.withOpacity(.88), blurRadius: 15, spreadRadius: 1.5),
+              BoxShadow(color: color.withOpacity(.35), blurRadius: 25, spreadRadius: 3),
+              const BoxShadow(color: Color(0x66000000), blurRadius: 5, offset: Offset(0, 3))],
           ),
           child: Stack(alignment: Alignment.center, children: [
-            Positioned(top: 7, left: 12, right: 12, child: Container(height: 8,
-              decoration: BoxDecoration(borderRadius: BorderRadius.circular(20),
-                gradient: LinearGradient(colors: [Colors.white.withOpacity(.42), Colors.white.withOpacity(0)])))),
-            IconButton(tooltip: tooltip, onPressed: onTap,
-              icon: Icon(icon, color: Colors.white, size: 25)),
-            if (showPlus) const Positioned(right: 7, top: 5,
-              child: Icon(Icons.add_rounded, color: Colors.white, size: 17)),
+            Positioned(left: 5, right: 5, top: 4, child: Container(height: 13,
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(30),
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                  colors: [Colors.white.withOpacity(.48), Colors.white.withOpacity(.02)])))),
+            Positioned.fill(child: Padding(padding: const EdgeInsets.all(3), child: DecoratedBox(
+              decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white.withOpacity(.24), width: 1))))),
+            IconButton(tooltip: tooltip, onPressed: onTap, padding: EdgeInsets.zero,
+              icon: Icon(icon, color: Colors.white, size: 23)),
+            if (showPlus) const Positioned(right: 4, top: 2,
+              child: Icon(Icons.add_rounded, color: Colors.white, size: 20)),
           ]),
         );
 
@@ -11765,18 +11769,26 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
 
       Widget bottomControl(IconData icon, String tooltip, VoidCallback onTap, Color color, {IconData? overlay}) =>
         Container(
-          width: 60, height: 60,
+          width: 52, height: 52,
           decoration: BoxDecoration(shape: BoxShape.circle,
-            gradient: RadialGradient(center: const Alignment(-.3, -.4), radius: 1.1,
-              colors: [Color.lerp(color, Colors.white, .32)!, color.withOpacity(.88), const Color(0xFF06172C)]),
-            border: Border.all(color: Color.lerp(color, Colors.white, .35)!, width: 2.2),
-            boxShadow: [BoxShadow(color: color.withOpacity(.72), blurRadius: 17, spreadRadius: 2)]),
+            gradient: RadialGradient(center: const Alignment(-.38, -.48), radius: 1.08,
+              colors: [Color.lerp(color, Colors.white, .60)!, Color.lerp(color, Colors.white, .12)!, color.withOpacity(.96), const Color(0xFF06172C)]),
+            border: Border.all(color: Color.lerp(color, Colors.white, .72)!, width: 2.4),
+            boxShadow: [BoxShadow(color: color.withOpacity(.86), blurRadius: 15, spreadRadius: 1.5),
+              BoxShadow(color: color.withOpacity(.32), blurRadius: 24, spreadRadius: 3),
+              const BoxShadow(color: Color(0x66000000), blurRadius: 5, offset: Offset(0, 3))]),
           child: Stack(alignment: Alignment.center, children: [
-            IconButton(tooltip: tooltip, onPressed: onTap,
+            Positioned(left: 5, right: 5, top: 4, child: Container(height: 13,
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(30),
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                  colors: [Colors.white.withOpacity(.48), Colors.white.withOpacity(.02)])))),
+            Positioned.fill(child: Padding(padding: const EdgeInsets.all(3), child: DecoratedBox(
+              decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white.withOpacity(.24), width: 1))))),
+            IconButton(tooltip: tooltip, onPressed: onTap, padding: EdgeInsets.zero,
               icon: Stack(alignment: Alignment.center, children: [
-                Icon(icon, color: Colors.white, size: 26),
+                Icon(icon, color: Colors.white, size: 24),
                 if (overlay != null) Positioned(right: -5, top: -5,
-                  child: Icon(overlay, color: Colors.white, size: 17)),
+                  child: Icon(overlay, color: Colors.white, size: 18)),
               ])),
           ]),
         );
@@ -11831,7 +11843,25 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
                       child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900,
                           shadows: [Shadow(color: Color(0xFFFFC34D), blurRadius: 8)])),
-                    )), 
+                    )),
+                    const SizedBox(width: 6),
+                    Container(
+                      width: 26,
+                      height: 26,
+                      decoration: BoxDecoration(
+                        color: (member['gender'] ?? '').toString().trim().toLowerCase() == 'male'
+                            ? Colors.blue
+                            : Colors.pink,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        (member['gender'] ?? '').toString().trim().toLowerCase() == 'male'
+                            ? '🚹'
+                            : '🚺',
+                        style: const TextStyle(fontSize: 19),
+                      ),
+                    ),
                   ]),
                   const SizedBox(height: 3),
                   Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -11840,7 +11870,7 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
                       shaderCallback: (bounds) => const LinearGradient(
                         colors: [Color(0xFFFFD83D), Color(0xFFFF4A9D), Color(0xFF42DFFF), Color(0xFF8B6CFF)],
                       ).createShader(bounds),
-                      child: Text('ID: ${member['public_uid'] ?? member['id'] ?? '--'}',
+                      child: Text('UID: ${member['public_uid'] ?? member['id'] ?? '--'}',
                         style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900,
                           shadows: [Shadow(color: Color(0xFF1D8CFF), blurRadius: 7)])),
                     ),
@@ -11855,27 +11885,16 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
                       },
                       icon: const Icon(Icons.copy_rounded, color: Color(0xFFFFD45E), size: 16),
                     ),
-                    const SizedBox(width: 4),
-                    Container(
-                      width: 24,
-                      height: 24,
-                      decoration: BoxDecoration(
-                        color: (['female', 'woman', 'f'].contains((member['gender'] ?? '').toString().trim().toLowerCase()))
-                            ? Colors.pink : Colors.blue,
-                        borderRadius: BorderRadius.circular(5),
-                      ),
-                      child: Icon(
-                        (['female', 'woman', 'f'].contains((member['gender'] ?? '').toString().trim().toLowerCase()))
-                            ? Icons.female : Icons.male,
-                        color: Colors.white,
-                        size: 19,
-                      ),
-                    ),
                   ]),
                   const SizedBox(height: 5),
                   Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                     Text(
-                      (member['country_flag'] ?? member['flag'] ?? member['country_emoji'] ?? '🌐').toString(),
+                      (() {
+                        final suppliedFlag = (member['country_flag'] ?? member['flag'] ?? member['country_emoji'] ?? '').toString().trim();
+                        if (suppliedFlag.isNotEmpty && suppliedFlag != '🌐' && suppliedFlag != '🌍') return suppliedFlag;
+                        final country = (member['country_name'] ?? member['country'] ?? member['country_code'] ?? member['countryCode'] ?? '').toString().trim();
+                        return country.isEmpty ? '🏳️' : _flag(country);
+                      })(),
                       style: const TextStyle(fontSize: 17),
                     ),
                     const SizedBox(width: 9),
@@ -14103,15 +14122,7 @@ class _MindoMiniProfileDiamondPainter extends CustomPainter {
       canvas.drawCircle(bloom.center, bloom.radius, paint);
     }
 
-    // Vertical luminous shafts.
-    for (int i = 0; i < 7; i++) {
-      final x = size.width * (i + .5) / 7;
-      final beam = Paint()
-        ..shader = LinearGradient(
-          colors: [Colors.transparent, const Color(0x5538CFFF), Colors.transparent],
-        ).createShader(Rect.fromLTWH(x - 5, 0, 10, size.height));
-      canvas.drawRect(Rect.fromLTWH(x - 5, 0, 10, size.height), beam);
-    }
+    // No vertical divider/shaft lines: keep the background as a clean star field.
 
     // Fine scattered stars with cross-shaped glints and soft halos.
     final starColors = [const Color(0xFFFFD45E), const Color(0xFF8BEAFF), const Color(0xFFFFFFFF)];
