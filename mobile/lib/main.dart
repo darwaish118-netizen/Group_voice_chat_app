@@ -11709,6 +11709,8 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
+    isDismissible: true,
+    enableDrag: true,
     backgroundColor: Colors.transparent,
     barrierColor: Colors.black.withOpacity(.68),
     builder: (sheetContext) => StatefulBuilder(builder: (sheetContext, refresh) {
@@ -11729,18 +11731,26 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
       const green = Color(0xFF36E85C);
       const red = Color(0xFFFF354F);
 
-      Widget neonAction(IconData icon, String tooltip, VoidCallback onTap, Color color) =>
+      Widget neonAction(IconData icon, String tooltip, VoidCallback onTap, Color color, {bool showPlus = false}) =>
         Container(
-          width: 46, height: 46,
+          width: 62, height: 62,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-              colors: [color.withOpacity(.30), const Color(0xFF130A2B), color.withOpacity(.12)]),
-            border: Border.all(color: color, width: 1.8),
-            boxShadow: [BoxShadow(color: color.withOpacity(.42), blurRadius: 12, spreadRadius: 1)],
+            gradient: RadialGradient(center: const Alignment(-.35, -.45), radius: 1.05,
+              colors: [Color.lerp(color, Colors.white, .38)!, color.withOpacity(.92), const Color(0xFF07162F)]),
+            border: Border.all(color: Color.lerp(color, Colors.white, .35)!, width: 2.2),
+            boxShadow: [BoxShadow(color: color.withOpacity(.72), blurRadius: 18, spreadRadius: 2),
+              BoxShadow(color: color.withOpacity(.28), blurRadius: 30, spreadRadius: 5)],
           ),
-          child: IconButton(tooltip: tooltip, onPressed: onTap,
-            icon: Icon(icon, color: Colors.white, size: 23)),
+          child: Stack(alignment: Alignment.center, children: [
+            Positioned(top: 7, left: 12, right: 12, child: Container(height: 8,
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(20),
+                gradient: LinearGradient(colors: [Colors.white.withOpacity(.42), Colors.white.withOpacity(0)])))),
+            IconButton(tooltip: tooltip, onPressed: onTap,
+              icon: Icon(icon, color: Colors.white, size: 29)),
+            if (showPlus) const Positioned(right: 7, top: 5,
+              child: Icon(Icons.add_rounded, color: Colors.white, size: 17)),
+          ]),
         );
 
       Widget roleBadge() => Container(
@@ -11755,22 +11765,25 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
 
       Widget bottomControl(IconData icon, String tooltip, VoidCallback onTap, Color color, {IconData? overlay}) =>
         Container(
-          width: 78, height: 48,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(30),
-            gradient: LinearGradient(colors: [color.withOpacity(.32), const Color(0xFF130A2B), color.withOpacity(.18)]),
-            border: Border.all(color: color, width: 2),
-            boxShadow: [BoxShadow(color: color.withOpacity(.35), blurRadius: 13)],
-          ),
-          child: IconButton(tooltip: tooltip, onPressed: onTap,
-            icon: Stack(alignment: Alignment.center, children: [
-              Icon(icon, color: Colors.white, size: 28),
-              if (overlay != null) Positioned(right: 3, top: 4, child: Icon(overlay, color: Colors.white, size: 16)),
-            ])),
+          width: 68, height: 68,
+          decoration: BoxDecoration(shape: BoxShape.circle,
+            gradient: RadialGradient(center: const Alignment(-.3, -.4), radius: 1.1,
+              colors: [Color.lerp(color, Colors.white, .32)!, color.withOpacity(.88), const Color(0xFF06172C)]),
+            border: Border.all(color: Color.lerp(color, Colors.white, .35)!, width: 2.2),
+            boxShadow: [BoxShadow(color: color.withOpacity(.72), blurRadius: 17, spreadRadius: 2)]),
+          child: Stack(alignment: Alignment.center, children: [
+            IconButton(tooltip: tooltip, onPressed: onTap,
+              icon: Stack(alignment: Alignment.center, children: [
+                Icon(icon, color: Colors.white, size: 29),
+                if (overlay != null) Positioned(right: -5, top: -5,
+                  child: Icon(overlay, color: Colors.white, size: 17)),
+              ])),
+          ]),
         );
 
+
       final screenSize = MediaQuery.of(sheetContext).size;
-      final double miniProfileHeight = (screenSize.height * 0.49).clamp(380.0, 530.0).toDouble();
+      final double miniProfileHeight = (screenSize.height * 0.46).clamp(360.0, 500.0).toDouble();
       return SafeArea(
         top: false,
         child: Align(
@@ -11816,8 +11829,20 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
                   const SizedBox(height: 3),
                   Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                     Text('ID: ${member['public_uid'] ?? member['id'] ?? '--'}',
-                      style: const TextStyle(color: Color(0xFFE5C9FF), fontSize: 13, fontWeight: FontWeight.w700)),
-                    const SizedBox(width: 7),
+                      style: const TextStyle(color: Color(0xFF56DFFF), fontSize: 13, fontWeight: FontWeight.w900,
+                        shadows: [Shadow(color: Color(0xFF1D8CFF), blurRadius: 7)])),
+                    IconButton(
+                      tooltip: 'Copy UID',
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.all(2),
+                      constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+                      onPressed: () async {
+                        await Clipboard.setData(ClipboardData(text: (member['public_uid'] ?? member['id'] ?? '').toString()));
+                        _roomMessage('UID copied');
+                      },
+                      icon: const Icon(Icons.copy_rounded, color: Color(0xFFFFD45E), size: 16),
+                    ),
+                    const SizedBox(width: 4),
                     Icon(
                       (['female', 'woman', 'f'].contains((member['gender'] ?? '').toString().trim().toLowerCase()))
                           ? Icons.female_rounded
@@ -11875,18 +11900,23 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
                   if (hasAgency) const SizedBox(height: 8),
                   const Spacer(),
                   if (!isSelf) Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                    roleBadge(),
-                    neonAction(Icons.favorite_rounded, following ? 'Unfollow' : 'Follow', () async {
-                      try { final result = await api.toggleFollow(widget.token, targetId); refresh(() => following = result['following'] == true); }
-                      catch (e) { _roomMessage(e.toString().replaceFirst('Exception: ', '')); }
-                    }, pink),
-                    neonAction(Icons.alternate_email_rounded, 'Mention', () { Navigator.pop(sheetContext); _openRoomChat(); _roomMessage('Mention @${member['username'] ?? name}'); }, cyan),
+                    neonAction(Icons.thumb_up_rounded,
+                      following ? 'Unfollow' : 'Follow', () async {
+                        try { final result = await api.toggleFollow(widget.token, targetId); refresh(() => following = result['following'] == true); }
+                        catch (e) { _roomMessage(e.toString().replaceFirst('Exception: ', '')); }
+                      }, const Color(0xFF087DFF), showPlus: !following),
+                    neonAction(Icons.alternate_email_rounded, 'Mention', () {
+                      Navigator.pop(sheetContext); _openRoomChat();
+                      _roomMessage('Mention @${member['display_name'] ?? name}');
+                    }, const Color(0xFFFF28C8)),
                     neonAction(Icons.chat_bubble_rounded, 'Private chat', () {
                       Navigator.pop(sheetContext);
                       Navigator.push(context, MaterialPageRoute(builder: (_) => PrivateChatScreen(token: widget.token,
                         userId: targetId, userName: name, avatarUrl: avatar)));
+                    }, const Color(0xFF12BFFF)),
+                    neonAction(Icons.card_giftcard_rounded, 'Send gift', () {
+                      Navigator.pop(sheetContext); _openRoomGiftSheet();
                     }, const Color(0xFFFFA51F)),
-                    neonAction(Icons.card_giftcard_rounded, 'Send gift', () { Navigator.pop(sheetContext); _openRoomGiftSheet(); }, red),
                   ]),
                   const SizedBox(height: 8),
                   Container(height: 1.5, decoration: BoxDecoration(gradient: const LinearGradient(colors: [Colors.transparent, Color(0xFFDA62FF), gold, Colors.transparent]),
@@ -11907,18 +11937,18 @@ Future<void> _openMiniProfile(Map<String, dynamic> member, {int? seatNumber}) as
                           _roomMessage('Select an available seat to invite this user.');
                         }
                       }, green, overlay: seated ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded),
+                    if (canManageAdmin)
+                      bottomControl(isTargetAdmin ? Icons.person_rounded : Icons.person_add_alt_1_rounded,
+                        isTargetAdmin ? 'Remove admin' : 'Assign admin', () async {
+                          Navigator.pop(sheetContext);
+                          await _runRoomAction(isTargetAdmin ? 'remove_admin' : 'set_admin',
+                            seatNumber: activeSeatNumber, targetUserId: targetId);
+                        }, purple, overlay: isTargetAdmin ? null : Icons.add_rounded),
                     if (!isSelf && canManage && seated)
                       bottomControl(seatMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
                         seatMuted ? 'Unmute microphone' : 'Mute microphone', () async {
                           Navigator.pop(sheetContext);
                           await _runRoomAction(seatMuted ? 'unmute_mic' : 'mute_mic',
-                            seatNumber: activeSeatNumber, targetUserId: targetId);
-                        }, purple),
-                    if (canManageAdmin)
-                      bottomControl(isTargetAdmin ? Icons.person_remove_alt_1_rounded : Icons.person_add_alt_1_rounded,
-                        isTargetAdmin ? 'Remove admin' : 'Assign admin', () async {
-                          Navigator.pop(sheetContext);
-                          await _runRoomAction(isTargetAdmin ? 'remove_admin' : 'set_admin',
                             seatNumber: activeSeatNumber, targetUserId: targetId);
                         }, purple),
                     if (_isRoomOwner && !isSelf && !isTargetOwner)
